@@ -16,7 +16,10 @@ impl Plugin for CityPlugin {
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
             .add_systems(Startup, (spawn_debug_scene, spawn_city))
-            .add_systems(Update, (create_orders, collect_orders));
+            .add_systems(
+                Update,
+                (create_orders, collect_orders, accept_order).chain(),
+            );
     }
 }
 
@@ -156,4 +159,40 @@ fn collect_orders(mut reader: MessageReader<OrderCreated>, mut open: ResMut<Open
         open.0.push(message.0.clone());
         info!("Auftrag zur offenen Liste hinzugefügt!");
     }
+}
+
+/// Nimmt den ältesten offenen Auftrag an, wenn E gedrückt wird.
+fn accept_order(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut open: ResMut<OpenOrders>,
+    mut active: ResMut<ActiveOrder>,
+    spots: Query<(&Name, &Transform), With<LandingSpot>>,
+    mut writer: MessageWriter<OrderAccepted>,
+) {
+    // Prüfen, ob ein Auftrag angenommen werden kann.
+    if active.order.is_some()
+        || open.0.is_empty()
+        || !keys.just_pressed(KeyCode::KeyE)
+    {
+        return;
+    }
+
+    // Den ältesten offenen Auftrag auswählen.
+    let order = open.0.remove(0);
+
+    // Den Auftrag als aktiven Auftrag speichern.
+    active.time_left = order.time_limit;
+    active.order = Some(order.clone());
+
+    // Den Namen und die Position des Ziels auslesen.
+    if let Ok((name, transform)) = spots.get(order.to) {
+        info!(
+            "Auftrag angenommen! Ziel: {} bei {:?}",
+            name,
+            transform.translation
+        );
+    }
+
+    // Nachricht verschicken, dass der Auftrag angenommen wurde.
+    writer.write(OrderAccepted(order));
 }
