@@ -7,10 +7,16 @@ pub struct CityPlugin;
 impl Plugin for CityPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<OrderCreated>()
+            .add_message::<OrderAccepted>()
+            .add_message::<DeliveryCompleted>()
+            .add_message::<DeliveryFailed>()
+            .init_resource::<OpenOrders>()
+            .init_resource::<ActiveOrder>()
+            .init_resource::<PlayerStats>()
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
             .add_systems(Startup, (spawn_debug_scene, spawn_city))
-            .add_systems(Update, create_orders);
+            .add_systems(Update, (create_orders, collect_orders));
     }
 }
 
@@ -70,7 +76,13 @@ fn spawn_city(
     let villager_mesh = meshes.add(Capsule3d::new(0.4, 1.0));
     let villager_mat = materials.add(Color::srgb(0.3, 0.4, 0.9));
 
-    let positions = [(-12.0, -8.0), (-4.0, 6.0), (8.0, -6.0), (14.0, 8.0), (0.0, -14.0)];
+    let positions = [
+        (-12.0, -8.0),
+        (-4.0, 6.0),
+        (8.0, -6.0),
+        (14.0, 8.0),
+        (0.0, -14.0),
+    ];
     let names = ["Anna", "Ben", "Clara", "David", "Emma"];
 
     for (i, (x, z)) in positions.iter().enumerate() {
@@ -136,4 +148,12 @@ fn create_orders(
         list[a].name, list[b].name, order.weight, order.fragile, order.time_limit
     );
     writer.write(OrderCreated(order));
+}
+
+/// Speichert neu erzeugte Aufträge in der Liste der offenen Aufträge.
+fn collect_orders(mut reader: MessageReader<OrderCreated>, mut open: ResMut<OpenOrders>) {
+    for message in reader.read() {
+        open.0.push(message.0.clone());
+        info!("Auftrag zur offenen Liste hinzugefügt!");
+    }
 }
