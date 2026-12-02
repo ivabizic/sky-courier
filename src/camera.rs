@@ -1,7 +1,5 @@
 use bevy::{
-    input::mouse::{
-        AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine,
-},
+    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,
     window::{CursorGrabMode, CursorOptions},
 };

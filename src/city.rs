@@ -2,6 +2,8 @@ use bevy::prelude::*;
 
 use crate::shared::*;
 
+use crate::player::Player;
+
 pub struct CityPlugin;
 
 impl Plugin for CityPlugin {
@@ -17,9 +19,9 @@ impl Plugin for CityPlugin {
             .insert_resource(SimpleRng(12345))
             .add_systems(Startup, (spawn_debug_scene, spawn_city))
             .add_systems(
-                Update,
-                (create_orders, collect_orders, accept_order).chain(),
-            );
+    Update,
+    (create_orders, collect_orders, accept_order, check_delivery).chain(),
+);
     }
 }
 
@@ -170,10 +172,7 @@ fn accept_order(
     mut writer: MessageWriter<OrderAccepted>,
 ) {
     // Prüfen, ob ein Auftrag angenommen werden kann.
-    if active.order.is_some()
-        || open.0.is_empty()
-        || !keys.just_pressed(KeyCode::KeyE)
-    {
+    if active.order.is_some() || open.0.is_empty() || !keys.just_pressed(KeyCode::KeyE) {
         return;
     }
 
@@ -188,11 +187,65 @@ fn accept_order(
     if let Ok((name, transform)) = spots.get(order.to) {
         info!(
             "Auftrag angenommen! Ziel: {} bei {:?}",
-            name,
-            transform.translation
+            name, transform.translation
         );
     }
 
     // Nachricht verschicken, dass der Auftrag angenommen wurde.
     writer.write(OrderAccepted(order));
 }
+
+/// Prüft, ob der Spieler den Auftrag rechtzeitig abliefert.
+fn check_delivery(
+    time: Res<Time>,
+    mut active: ResMut<ActiveOrder>,
+    player: Query<&Transform, With<Player>>,
+    spots: Query<&Transform, With<LandingSpot>>,
+    mut completed: MessageWriter<DeliveryCompleted>,
+    mut failed: MessageWriter<DeliveryFailed>,
+    mut stats: ResMut<PlayerStats>,
+) {
+    // Gibt es überhaupt einen aktiven Auftrag?
+    let Some(order) = active.order.clone() else {
+        return;
+    };
+
+    // Verbleibende Zeit herunterzählen.
+    active.time_left -= time.delta_secs();
+
+    // Prüfen, ob das Zeitlimit abgelaufen ist.
+    if active.time_left <= 0.0 {
+        active.order = None;
+        active.time_left = 0.0;
+
+        failed.write(DeliveryFailed);
+        info!("Auftrag gescheitert: Zeit abgelaufen!");
+        return;
+    }
+
+    // Position des Spielers und des Ziel-Landeplatzes abrufen.
+    let (Ok(player_transform), Ok(spot_transform)) = (player.single(), spots.get(order.to)) else {
+        return;
+    };
+
+    // Abstand auf der horizontalen Spielebene berechnen.
+    let player_pos = player_transform.translation;
+    let spot_pos = spot_transform.translation;
+
+    let distance =
+        Vec2::new(player_pos.x, player_pos.z).distance(Vec2::new(spot_pos.x, spot_pos.z));
+
+    // Prüfen, ob der Spieler nah genug am Ziel ist.
+    if distance < 3.0 {
+        active.order = None;
+        active.time_left = 0.0;
+
+        completed.write(DeliveryCompleted { reward: 10 });
+
+        stats.completed_deliveries += 1;
+        stats.money += 10;
+
+        info!("Lieferung erfolgreich! +10 Geld");
+    }
+}
+
