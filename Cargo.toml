@@ -2,9 +2,10 @@
 name = "sky_courier"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.97.1"
 
 [dependencies]
-bevy = { version = "0.20", default-features = false, features = ["2d", "3d", "ui"] }
+bevy = { version = "0.20", optional = true }
 
 [profile.dev]
 opt-level = 1
