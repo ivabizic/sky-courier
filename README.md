@@ -48,11 +48,10 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Unit tests use supplied durations to verify timing and scheduling without
-sleeping.
+Run these checks locally before committing. There are currently zero tests, so `cargo test` verifies that the test target builds.
 
 ## Dependencies and project files
 
-- `Cargo.toml` defines the Rust edition and the minimum supported Rust version.
+- `Cargo.toml` declares Bevy 0.20 as an optional dependency. Use `--features bevy` on Cargo commands when working on code that uses it. The default checks skip compiling the engine.
 - `Cargo.lock` records the resolved dependency versions. Include it in version control so `--locked` builds use the same versions.
 - `.editorconfig` defines editor defaults, and `.gitattributes` normalizes line endings. Cargo's `target/` directory and local RustRover settings in `.idea/` are ignored.
