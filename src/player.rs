@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::camera::{DebugCameraState, FollowCamera};
+use crate::ui::camera::{DebugCameraState, FollowCamera};
 
 pub struct PlayerPlugin;
 
