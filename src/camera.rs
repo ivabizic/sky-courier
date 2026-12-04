@@ -9,7 +9,7 @@ use bevy::{
 use crate::player::Player;
 
 const MOUSE_SENSITIVITY: f32 = 0.002;
-
+const FOLLOW_DECAY_RATE: f32 = 8.0;
 pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
@@ -30,6 +30,7 @@ pub struct DebugCameraState {
     follow_yaw: f32,
     follow_pitch: f32,
     follow_distance: f32,
+    follow_target: Vec3,
     debug_yaw: f32,
     debug_pitch: f32,
 }
@@ -40,6 +41,7 @@ impl Default for DebugCameraState {
             enabled: false,
             follow_yaw: 0.0,
             follow_pitch: 0.45,
+            follow_target: Vec3::ZERO,
             debug_yaw: 0.0,
             debug_pitch: 0.0,
             follow_distance: 10.0,
@@ -93,6 +95,7 @@ fn follow_player_camera(
     player_q: Query<&Transform, (With<Player>, Without<FollowCamera>)>,
     mut camera_q: Query<&mut Transform, (With<FollowCamera>, Without<Player>)>,
     mut cursor_options: Single<&mut CursorOptions>,
+    time: Res<Time>,
 ) {
     if state.enabled {
         return;
@@ -119,7 +122,11 @@ fn follow_player_camera(
         return;
     };
 
-    let target = player.translation + Vec3::Y;
+    let goal = player.translation + Vec3::Y;
+    state
+        .follow_target
+        .smooth_nudge(&goal, FOLLOW_DECAY_RATE, time.delta_secs());
+    let target = state.follow_target;
     let distance = state.follow_distance;
     let flat_distance = distance * state.follow_pitch.cos();
     let camera_offset = Vec3::new(
