@@ -1,11 +1,11 @@
 use bevy::prelude::*;
 
-mod camera;
+mod ui;
 mod city;
 mod player;
 mod shared;
 
-use camera::CameraPlugin;
+use ui::camera::CameraPlugin;
 use city::CityPlugin;
 use player::PlayerPlugin;
 
