@@ -79,11 +79,14 @@ fn setup_hud(mut commands: Commands) {
     });
 }
 
-fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text)>) {
+fn render_hud(
+    data: Res<HudData>,
+    mut texts: Query<(&HudField, &mut Text, &mut TextColor)>
+) {
     if !data.is_changed() {
         return;
     }
-    for (field, mut text) in &mut texts {
+    for (field, mut text, mut color) in &mut texts {
         text.0 = match field {
             HudField::Target => match &data.target {
                 Some(name) => format!("Ziel: {name}"),
@@ -91,7 +94,7 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text)>) {
             },
             HudField::Time => {
                 if data.target.is_some() {
-                    format!("Zeit: {:0} s", data.time_left)
+                    format!("Zeit: {:.0} s", data.time_left)
                 } else {
                     String::new()
                 }
@@ -99,6 +102,13 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text)>) {
             HudField::Coins => format!("Coins: {}", data.coins),
             HudField::Level => format!("Besen-Lv: {}", data.level),
         };
+        if matches!(field, HudField::Time) {
+            color.0 = if data.time_left < data.time_total * 0.2 {
+                Color::srgb(1.0, 0.2, 0.2)
+            } else {
+                Color::WHITE
+            }
+        }
     }
 }
 
