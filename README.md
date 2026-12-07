@@ -7,7 +7,7 @@ Sky Courier is a game project using Rust 2024 and Bevy.
 Install Rust with rustup. The project selects the stable channel through `rust-toolchain.toml` and requires Rust 1.97.1 or newer. The toolchain file also declares rustfmt, Clippy, and the Rust standard library sources for IDE navigation.
 
 Open the repository root in RustRover so it can load `Cargo.toml`. From that
-directory, confirm the toolchain and run the game.
+directory, confirm the toolchain and run the game
 
 ```sh
 rustup show active-toolchain
