@@ -1,11 +1,14 @@
-mod camera;
+use bevy::prelude::*;
+
+mod ui;
+mod engine;
+mod game;
+mod modules;
 mod city;
 mod player;
 mod shared;
 
-use bevy::prelude::*;
-
-use camera::CameraPlugin;
+use ui::camera::CameraPlugin;
 use city::CityPlugin;
 use player::PlayerPlugin;
 
