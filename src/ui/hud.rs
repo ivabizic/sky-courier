@@ -4,7 +4,8 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<HudData>();
+        app.init_resource::<HudData>()
+        .add_systems(Startup, setup_hud);
     }
 }
 
@@ -35,6 +36,46 @@ enum HudField {
     Time,
     Coins,
     Level,
+}
+
+fn setup_hud(mut commands: Commands) {
+    //oben mittig: auftrag & zeit
+    commands.spawn(Node {
+        width: percent(100),
+        height: percent(100),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::FlexStart,
+        padding: UiRect::all(px(12)),
+        ..default()
+    })
+    .with_children(|root| {
+        root.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            padding: UiRect::all(px(8)),
+            ..default()
+        })
+        .with_children(|panel| {
+            panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
+            panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
+        });
+    });
+
+    //oben rechts: coins & level
+    commands.spawn((Node {
+        position_type: PositionType::Absolute,
+        top: px(12),
+        right: px(12),
+        flex_direction: FlexDirection::Column,
+        padding: UiRect::all(px(8)),
+        ..default()
+    },
+    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+    ))
+    .with_children(|panel| {
+        panel.spawn(hud_text(HudField::Coins, 20.0, Color::srgb(1.0, 0.9, 0.6)));
+        panel.spawn(hud_text(HudField::Level, 20.0, Color::srgb(1.0, 0.9, 0.6)));
+    });
 }
 
 fn hud_text(field: HudField, size: f32, color: Color) -> impl Bundle {
