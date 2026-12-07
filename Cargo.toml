@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.97.1"
 
 [dependencies]
-bevy = { version = "0.20", optional = true }
+bevy = "0.20"
 
 [profile.dev]
 opt-level = 1
