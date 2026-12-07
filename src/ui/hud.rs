@@ -5,7 +5,8 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudData>()
-        .add_systems(Startup, setup_hud);
+        .add_systems(Startup, setup_hud)
+        .add_systems(Update, render_hud);
     }
 }
 
@@ -76,6 +77,29 @@ fn setup_hud(mut commands: Commands) {
         panel.spawn(hud_text(HudField::Coins, 20.0, Color::srgb(1.0, 0.9, 0.6)));
         panel.spawn(hud_text(HudField::Level, 20.0, Color::srgb(1.0, 0.9, 0.6)));
     });
+}
+
+fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text)>) {
+    if !data.is_changed() {
+        return;
+    }
+    for (field, mut text) in &mut texts {
+        text.0 = match field {
+            HudField::Target => match &data.target {
+                Some(name) => format!("Ziel: {name}"),
+                None => "Kein Auftrag".to_string(),
+            },
+            HudField::Time => {
+                if data.target.is_some() {
+                    format!("Zeit: {:0} s", data.time_left)
+                } else {
+                    String::new()
+                }
+            }
+            HudField::Coins => format!("Coins: {}", data.coins),
+            HudField::Level => format!("Besen-Lv: {}", data.level),
+        };
+    }
 }
 
 fn hud_text(field: HudField, size: f32, color: Color) -> impl Bundle {
