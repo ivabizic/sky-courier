@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{prelude::*, text::FontSize};
 
 pub struct HudPlugin;
 
@@ -35,4 +35,20 @@ enum HudField {
     Time,
     Coins,
     Level,
+}
+
+fn hud_text(field: HudField, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(""),
+        field,
+        TextFont {
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(color),
+        TextShadow {
+            offset: Vec2::new(2.0, 2.0),
+            color: Color::srgba(0.0, 0.0, 0.0, 0.8)
+        },
+    )
 }
