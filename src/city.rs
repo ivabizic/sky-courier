@@ -70,7 +70,13 @@ fn spawn_city(
     let villager_mesh = meshes.add(Capsule3d::new(0.4, 1.0));
     let villager_mat = materials.add(Color::srgb(0.3, 0.4, 0.9));
 
-    let positions = [(-12.0, -8.0), (-4.0, 6.0), (8.0, -6.0), (14.0, 8.0), (0.0, -14.0)];
+    let positions = [
+        (-12.0, -8.0),
+        (-4.0, 6.0),
+        (8.0, -6.0),
+        (14.0, 8.0),
+        (0.0, -14.0),
+    ];
     let names = ["Anna", "Ben", "Clara", "David", "Emma"];
 
     for (i, (x, z)) in positions.iter().enumerate() {
