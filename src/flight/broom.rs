@@ -2,9 +2,14 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 
-use super::wind::apply_wind;
+use super::{
+    cargo::{Cargo, cargo_crate, load_cargo, update_cargo_visibility},
+    wind::apply_wind,
+};
 use crate::{
+    city::accept_order,
     player::{PLAYER_GROUND_HEIGHT, Player, spawn_player},
+    shared::OrderAccepted,
     ui::camera::{DebugCameraState, FollowCamera, follow_player_camera, toggle_debug_camera},
 };
 
@@ -15,12 +20,17 @@ const BROOM_THRUST: f32 = 19.6;
 const MAX_CLIMB_SPEED: f32 = 3.0;
 const MAX_SINK_SPEED: f32 = 0.8;
 const MAX_DESCENT_SPEED: f32 = 3.0;
+const LOAD_FACTOR_PER_KG: f32 = 0.08;
+const MAX_LOAD_FACTOR: f32 = 1.9;
 
 pub struct BroomPlugin;
 
 impl Plugin for BroomPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, attach_broom.after(spawn_player))
+        app.add_message::<OrderAccepted>()
+            .add_systems(Startup, attach_broom.after(spawn_player))
+            .add_systems(Update, load_cargo.after(accept_order).before(fly_broom))
+            .add_systems(Update, update_cargo_visibility.after(load_cargo))
             .add_systems(
                 Update,
                 (apply_wind, fly_broom)
@@ -41,7 +51,7 @@ pub(super) struct Velocity {
 fn fly_broom(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    mut players: Query<(&mut Transform, &mut Velocity), With<Player>>,
+    mut players: Query<(&mut Transform, &mut Velocity, Option<&Cargo>), With<Player>>,
     camera: Query<&Transform, (With<FollowCamera>, Without<Player>)>,
 ) {
     let Ok(camera) = camera.single() else {
@@ -75,11 +85,14 @@ fn fly_broom(
     };
     let delta = time.delta_secs();
 
-    for (mut transform, mut velocity) in &mut players {
+    for (mut transform, mut velocity, cargo) in &mut players {
+        let load = cargo.map_or(1.0, |cargo| {
+            (1.0 + cargo.weight.max(0.0) * LOAD_FACTOR_PER_KG).min(MAX_LOAD_FACTOR)
+        });
         velocity.flight.x = horizontal.x;
         velocity.flight.z = horizontal.z;
-        velocity.flight.y =
-            (velocity.flight.y + (thrust - GRAVITY) * delta).clamp(-sink_limit, MAX_CLIMB_SPEED);
+        velocity.flight.y = (velocity.flight.y + (thrust - GRAVITY * load) * delta)
+            .clamp(-sink_limit * load, MAX_CLIMB_SPEED / load);
 
         transform.translation += (velocity.flight + velocity.wind) * delta;
         if transform.translation.y <= PLAYER_GROUND_HEIGHT {
@@ -122,6 +135,7 @@ fn attach_broom(
                 Transform::from_xyz(0.0, -0.3, 0.85)
                     .with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
             ),
+            cargo_crate(&mut meshes, &mut materials),
         ],
     ));
 }
