@@ -1,6 +1,8 @@
 use bevy::prelude::*;
 
-use crate::shared::*;
+use crate::{flight::wind::spawn_wind_zones, shared::*};
+
+const MAP_SIZE: f32 = 240.0;
 
 pub struct CityPlugin;
 
@@ -9,7 +11,7 @@ impl Plugin for CityPlugin {
         app.add_message::<OrderCreated>()
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
-            .add_systems(Startup, (spawn_debug_scene, spawn_city))
+            .add_systems(Startup, (spawn_debug_scene, spawn_city, spawn_wind_zones))
             .add_systems(Update, create_orders);
     }
 }
@@ -51,7 +53,7 @@ fn spawn_debug_scene(
         Transform::from_xyz(10.0, 20.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(40.0, 1.0, 40.0))),
+        Mesh3d(meshes.add(Cuboid::new(MAP_SIZE, 1.0, MAP_SIZE))),
         MeshMaterial3d(materials.add(Color::srgb(0.3, 0.7, 0.4))),
         Transform::from_xyz(0.0, -0.5, 0.0),
     ));
@@ -70,7 +72,13 @@ fn spawn_city(
     let villager_mesh = meshes.add(Capsule3d::new(0.4, 1.0));
     let villager_mat = materials.add(Color::srgb(0.3, 0.4, 0.9));
 
-    let positions = [(-12.0, -8.0), (-4.0, 6.0), (8.0, -6.0), (14.0, 8.0), (0.0, -14.0)];
+    let positions = [
+        (-12.0, -8.0),
+        (-4.0, 6.0),
+        (8.0, -6.0),
+        (14.0, 8.0),
+        (0.0, -14.0),
+    ];
     let names = ["Anna", "Ben", "Clara", "David", "Emma"];
 
     for (i, (x, z)) in positions.iter().enumerate() {
