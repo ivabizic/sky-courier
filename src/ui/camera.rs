@@ -1,7 +1,5 @@
 use bevy::{
-    input::mouse::{
-        AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine,
-},
+    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,
     window::{CursorGrabMode, CursorOptions},
 };
@@ -10,6 +8,8 @@ use crate::player::Player;
 
 const MOUSE_SENSITIVITY: f32 = 0.002;
 const FOLLOW_DECAY_RATE: f32 = 8.0;
+const ORBIT_DECAY_RATE: f32 = 18.0;
+const INITIAL_ORBIT_ANGLES: Vec2 = Vec2::new(0.0, 0.45);
 pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
@@ -27,8 +27,8 @@ impl Plugin for CameraPlugin {
 #[derive(Resource)]
 pub struct DebugCameraState {
     pub enabled: bool,
-    follow_yaw: f32,
-    follow_pitch: f32,
+    orbit_angles: Vec2,
+    orbit_goal: Vec2,
     follow_distance: f32,
     follow_target: Vec3,
     debug_yaw: f32,
@@ -39,8 +39,8 @@ impl Default for DebugCameraState {
     fn default() -> Self {
         Self {
             enabled: false,
-            follow_yaw: 0.0,
-            follow_pitch: 0.45,
+            orbit_angles: INITIAL_ORBIT_ANGLES,
+            orbit_goal: INITIAL_ORBIT_ANGLES,
             follow_target: Vec3::ZERO,
             debug_yaw: 0.0,
             debug_pitch: 0.0,
@@ -61,7 +61,7 @@ fn setup_camera(mut commands: Commands) {
 }
 
 // F3 switches modes. Escape leaves debug mode.
-fn toggle_debug_camera(
+pub(crate) fn toggle_debug_camera(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<DebugCameraState>,
     camera_q: Query<&Transform, With<FollowCamera>>,
@@ -86,7 +86,7 @@ fn toggle_debug_camera(
     }
 }
 
-fn follow_player_camera(
+pub(crate) fn follow_player_camera(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     mouse_motion: Res<AccumulatedMouseMotion>,
     mouse_scroll: Res<AccumulatedMouseScroll>,
@@ -113,26 +113,32 @@ fn follow_player_camera(
     }
 
     if mouse_buttons.pressed(MouseButton::Right) {
-        state.follow_yaw += mouse_motion.delta.x * MOUSE_SENSITIVITY;
-        state.follow_pitch =
-            (state.follow_pitch - mouse_motion.delta.y * MOUSE_SENSITIVITY).clamp(-1.2, 1.2);
+        let drag = Vec2::new(mouse_motion.delta.x, -mouse_motion.delta.y);
+        state.orbit_goal += drag * MOUSE_SENSITIVITY;
+        state.orbit_goal.y = state.orbit_goal.y.clamp(-1.2, 1.2);
     }
 
     let Ok(player) = player_q.single() else {
         return;
     };
 
+    let delta = time.delta_secs();
     let goal = player.translation + Vec3::Y;
     state
         .follow_target
-        .smooth_nudge(&goal, FOLLOW_DECAY_RATE, time.delta_secs());
+        .smooth_nudge(&goal, FOLLOW_DECAY_RATE, delta);
+    let orbit_goal = state.orbit_goal;
+    state
+        .orbit_angles
+        .smooth_nudge(&orbit_goal, ORBIT_DECAY_RATE, delta);
+    let [yaw, pitch] = state.orbit_angles.to_array();
     let target = state.follow_target;
     let distance = state.follow_distance;
-    let flat_distance = distance * state.follow_pitch.cos();
+    let flat_distance = distance * pitch.cos();
     let camera_offset = Vec3::new(
-        state.follow_yaw.sin() * flat_distance,
-        distance * state.follow_pitch.sin(),
-        state.follow_yaw.cos() * flat_distance,
+        yaw.sin() * flat_distance,
+        distance * pitch.sin(),
+        yaw.cos() * flat_distance,
     );
 
     for mut camera in &mut camera_q {
