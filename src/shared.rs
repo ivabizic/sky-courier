@@ -1,5 +1,12 @@
 use bevy::prelude::*;
 
+#[derive(Component)]
+pub struct WindZone {
+    pub radius: f32,
+    pub direction: Dir3,
+    pub strength: f32,
+}
+
 /// Markiert einen Landeplatz auf einem Dach.
 #[derive(Component)]
 pub struct LandingSpot {
