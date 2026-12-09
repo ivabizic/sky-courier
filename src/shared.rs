@@ -33,3 +33,6 @@ pub struct Order {
 /// Wird gesendet, sobald ein neuer Auftrag entsteht.
 #[derive(Message)]
 pub struct OrderCreated(pub Order);
+
+#[derive(Message)]
+pub struct OrderAccepted(pub Order);
