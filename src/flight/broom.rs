@@ -1,0 +1,126 @@
+use std::f32::consts::FRAC_PI_2;
+
+use bevy::prelude::*;
+
+use crate::{
+    player::{PLAYER_GROUND_HEIGHT, Player, spawn_player},
+    ui::camera::{DebugCameraState, FollowCamera, follow_player_camera, toggle_debug_camera},
+};
+
+const HORIZONTAL_SPEED: f32 = 2.0;
+const TURN_DECAY_RATE: f32 = 14.0;
+const GRAVITY: f32 = 9.8;
+const BROOM_THRUST: f32 = 19.6;
+const MAX_CLIMB_SPEED: f32 = 3.0;
+const MAX_SINK_SPEED: f32 = 0.8;
+const MAX_DESCENT_SPEED: f32 = 3.0;
+
+pub struct BroomPlugin;
+
+impl Plugin for BroomPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, attach_broom.after(spawn_player))
+            .add_systems(
+                Update,
+                fly_broom
+                    .after(toggle_debug_camera)
+                    .before(follow_player_camera),
+            );
+    }
+}
+
+#[derive(Component, Default)]
+struct Velocity(Vec3);
+
+fn fly_broom(
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    debug_camera: Res<DebugCameraState>,
+    mut players: Query<(&mut Transform, &mut Velocity), With<Player>>,
+    camera: Query<&Transform, (With<FollowCamera>, Without<Player>)>,
+) {
+    if debug_camera.enabled {
+        return;
+    }
+
+    let Ok(camera) = camera.single() else {
+        return;
+    };
+
+    let camera_forward = camera.forward();
+    let forward = Vec3::new(camera_forward.x, 0.0, camera_forward.z).normalize_or_zero();
+    let right = forward.cross(Vec3::Y);
+    let mut direction = Vec3::ZERO;
+    if keys.pressed(KeyCode::KeyW) {
+        direction += forward;
+    }
+    if keys.pressed(KeyCode::KeyS) {
+        direction -= forward;
+    }
+    if keys.pressed(KeyCode::KeyA) {
+        direction -= right;
+    }
+    if keys.pressed(KeyCode::KeyD) {
+        direction += right;
+    }
+
+    let horizontal = direction.normalize_or_zero() * HORIZONTAL_SPEED;
+    let (thrust, sink_limit) = if keys.pressed(KeyCode::Space) {
+        (BROOM_THRUST, MAX_SINK_SPEED)
+    } else if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+        (-BROOM_THRUST, MAX_DESCENT_SPEED)
+    } else {
+        (0.0, MAX_SINK_SPEED)
+    };
+    let delta = time.delta_secs();
+
+    for (mut transform, mut velocity) in &mut players {
+        velocity.0.x = horizontal.x;
+        velocity.0.z = horizontal.z;
+        velocity.0.y =
+            (velocity.0.y + (thrust - GRAVITY) * delta).clamp(-sink_limit, MAX_CLIMB_SPEED);
+
+        transform.translation += velocity.0 * delta;
+        if transform.translation.y <= PLAYER_GROUND_HEIGHT {
+            transform.translation.y = PLAYER_GROUND_HEIGHT;
+            velocity.0.y = velocity.0.y.max(0.0);
+        }
+
+        if horizontal != Vec3::ZERO {
+            let heading = Transform::IDENTITY.looking_to(horizontal, Vec3::Y).rotation;
+            transform
+                .rotation
+                .smooth_nudge(&heading, TURN_DECAY_RATE, delta);
+        }
+    }
+}
+
+fn attach_broom(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    player: Single<Entity, With<Player>>,
+) {
+    commands.entity(*player).insert((
+        Velocity::default(),
+        children![
+            (
+                Name::new("Broom Handle"),
+                Mesh3d(meshes.add(Cylinder::new(0.05, 1.85))),
+                MeshMaterial3d(materials.add(Color::srgb(0.38, 0.2, 0.09))),
+                Transform::from_xyz(0.0, -0.3, -0.2)
+                    .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+            ),
+            (
+                Name::new("Broom Bristles"),
+                Mesh3d(meshes.add(Cone {
+                    radius: 0.18,
+                    height: 0.55,
+                })),
+                MeshMaterial3d(materials.add(Color::srgb(0.73, 0.5, 0.19))),
+                Transform::from_xyz(0.0, -0.3, 0.85)
+                    .with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
+            ),
+        ],
+    ));
+}
