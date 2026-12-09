@@ -9,10 +9,11 @@ pub struct CityPlugin;
 impl Plugin for CityPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<OrderCreated>()
+            .add_message::<OrderAccepted>()
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
             .add_systems(Startup, (spawn_debug_scene, spawn_city, spawn_wind_zones))
-            .add_systems(Update, create_orders);
+            .add_systems(Update, (create_orders, accept_order).chain());
     }
 }
 
@@ -144,4 +145,21 @@ fn create_orders(
         list[a].name, list[b].name, order.weight, order.fragile, order.time_limit
     );
     writer.write(OrderCreated(order));
+}
+
+pub(crate) fn accept_order(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut created: MessageReader<OrderCreated>,
+    mut pending: Local<Option<Order>>,
+    mut accepted: MessageWriter<OrderAccepted>,
+) {
+    if let Some(OrderCreated(order)) = created.read().last() {
+        *pending = Some(order.clone());
+    }
+
+    if keys.just_pressed(KeyCode::KeyE)
+        && let Some(order) = pending.take()
+    {
+        accepted.write(OrderAccepted(order));
+    }
 }
