@@ -2,6 +2,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 
+use super::wind::apply_wind;
 use crate::{
     player::{PLAYER_GROUND_HEIGHT, Player, spawn_player},
     ui::camera::{DebugCameraState, FollowCamera, follow_player_camera, toggle_debug_camera},
@@ -22,27 +23,27 @@ impl Plugin for BroomPlugin {
         app.add_systems(Startup, attach_broom.after(spawn_player))
             .add_systems(
                 Update,
-                fly_broom
+                (apply_wind, fly_broom)
+                    .chain()
                     .after(toggle_debug_camera)
-                    .before(follow_player_camera),
+                    .before(follow_player_camera)
+                    .run_if(|camera: Res<DebugCameraState>| !camera.enabled),
             );
     }
 }
 
 #[derive(Component, Default)]
-struct Velocity(Vec3);
+pub(super) struct Velocity {
+    flight: Vec3,
+    pub(super) wind: Vec3,
+}
 
 fn fly_broom(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    debug_camera: Res<DebugCameraState>,
     mut players: Query<(&mut Transform, &mut Velocity), With<Player>>,
     camera: Query<&Transform, (With<FollowCamera>, Without<Player>)>,
 ) {
-    if debug_camera.enabled {
-        return;
-    }
-
     let Ok(camera) = camera.single() else {
         return;
     };
@@ -75,15 +76,15 @@ fn fly_broom(
     let delta = time.delta_secs();
 
     for (mut transform, mut velocity) in &mut players {
-        velocity.0.x = horizontal.x;
-        velocity.0.z = horizontal.z;
-        velocity.0.y =
-            (velocity.0.y + (thrust - GRAVITY) * delta).clamp(-sink_limit, MAX_CLIMB_SPEED);
+        velocity.flight.x = horizontal.x;
+        velocity.flight.z = horizontal.z;
+        velocity.flight.y =
+            (velocity.flight.y + (thrust - GRAVITY) * delta).clamp(-sink_limit, MAX_CLIMB_SPEED);
 
-        transform.translation += velocity.0 * delta;
+        transform.translation += (velocity.flight + velocity.wind) * delta;
         if transform.translation.y <= PLAYER_GROUND_HEIGHT {
             transform.translation.y = PLAYER_GROUND_HEIGHT;
-            velocity.0.y = velocity.0.y.max(0.0);
+            velocity.flight.y = velocity.flight.y.max(0.0);
         }
 
         if horizontal != Vec3::ZERO {
