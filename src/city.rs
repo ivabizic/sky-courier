@@ -1,7 +1,10 @@
 use bevy::prelude::*;
 
-use crate::{flight::wind::spawn_wind_zones, shared::*};
-
+use crate::{
+    flight::wind::spawn_wind_zones,
+    player::Player,
+    shared::*,
+};
 const MAP_SIZE: f32 = 240.0;
 
 pub struct CityPlugin;
@@ -10,10 +13,24 @@ impl Plugin for CityPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<OrderCreated>()
             .add_message::<OrderAccepted>()
+            .add_message::<DeliveryCompleted>()
+            .add_message::<DeliveryFailed>()
+            .init_resource::<OpenOrders>()
+            .init_resource::<ActiveOrder>()
+            .init_resource::<PlayerStats>()
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
             .add_systems(Startup, (spawn_debug_scene, spawn_city, spawn_wind_zones))
-            .add_systems(Update, (create_orders, accept_order).chain());
+            .add_systems(
+    Update,
+    (
+        create_orders,
+        collect_orders,
+        accept_order,
+        check_delivery,
+    )
+        .chain(),
+);
     }
 }
 
@@ -147,19 +164,143 @@ fn create_orders(
     writer.write(OrderCreated(order));
 }
 
-pub(crate) fn accept_order(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut created: MessageReader<OrderCreated>,
-    mut pending: Local<Option<Order>>,
-    mut accepted: MessageWriter<OrderAccepted>,
-) {
-    if let Some(OrderCreated(order)) = created.read().last() {
-        *pending = Some(order.clone());
-    }
-
-    if keys.just_pressed(KeyCode::KeyE)
-        && let Some(order) = pending.take()
-    {
-        accepted.write(OrderAccepted(order));
+/// Speichert neu erzeugte Aufträge in der Liste der offenen Aufträge.
+fn collect_orders(mut reader: MessageReader<OrderCreated>, mut open: ResMut<OpenOrders>) {
+    for message in reader.read() {
+        open.0.push(message.0.clone());
+        info!("Auftrag zur offenen Liste hinzugefügt!");
     }
 }
+
+/// Nimmt den ältesten offenen Auftrag an, wenn E gedrückt wird.
+pub(crate) fn accept_order(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut open: ResMut<OpenOrders>,
+    mut active: ResMut<ActiveOrder>,
+    spots: Query<(&Name, &Transform), With<LandingSpot>>,
+    mut writer: MessageWriter<OrderAccepted>,
+) {
+    if active.order.is_some() || open.0.is_empty() || !keys.just_pressed(KeyCode::KeyE) {
+        return;
+    }
+
+    let order = open.0.remove(0);
+
+    active.time_left = order.time_limit;
+    active.failed = false;
+    active.order = Some(order.clone());
+
+    if let Ok((name, transform)) = spots.get(order.to) {
+        info!(
+            "Auftrag angenommen! Ziel: {} bei {:?}",
+            name, transform.translation
+        );
+    }
+
+    writer.write(OrderAccepted(order));
+}
+
+
+/// Prüft, ob der Spieler den Auftrag rechtzeitig abliefert.
+fn check_delivery(
+    time: Res<Time>,
+    mut active: ResMut<ActiveOrder>,
+    player: Query<&Transform, With<Player>>,
+    spots: Query<&Transform, With<LandingSpot>>,
+    mut completed: MessageWriter<DeliveryCompleted>,
+    mut failed: MessageWriter<DeliveryFailed>,
+    mut stats: ResMut<PlayerStats>,
+) {
+    if active.failed {
+        return;
+    }
+
+    let Some(order) = active.order.clone() else {
+        return;
+    };
+
+    // Verbleibende Zeit herunterzählen.
+    active.time_left -= time.delta_secs();
+
+    // Zeitlimit überschritten?
+    if active.time_left <= 0.0 {
+        active.time_left = 0.0;
+        active.failed = true;
+        failed.write(DeliveryFailed);
+        info!("Auftrag gescheitert! Drücke R zum Wiederholen oder X zum Abbrechen.");
+        return;
+    }
+
+    let Ok(player_transform) = player.single() else {
+        return;
+    };
+
+    let Ok(spot_transform) = spots.get(order.to) else {
+        return;
+    };
+
+    // Abstand auf der horizontalen Spielebene berechnen.
+    let player_pos = player_transform.translation;
+    let spot_pos = spot_transform.translation;
+
+    let horizontal_distance =
+        Vec2::new(player_pos.x, player_pos.z)
+            .distance(Vec2::new(spot_pos.x, spot_pos.z));
+
+        info!(
+    "Lieferungscheck: Spieler {:?}, Ziel {:?}, Abstand {:.2}",
+    player_pos,
+    spot_pos,
+    horizontal_distance
+);
+
+    // Lieferung erfolgreich, wenn der Spieler nah genug am Ziel ist.
+    if horizontal_distance < 5.0 {
+        active.order = None;
+        active.time_left = 0.0;
+
+        let mut reward = 10;
+        reward += (order.weight * 2.0) as u32;
+
+        if order.fragile {
+            reward += 5;
+        }
+
+        completed.write(DeliveryCompleted { reward });
+
+        stats.completed_deliveries += 1;
+        stats.money += reward;
+
+        info!("Lieferung erfolgreich! +{} Geld", reward);
+    }
+}
+
+
+/// Speichert alle Aufträge, die noch angenommen werden können.
+#[derive(Resource, Default)]
+pub struct OpenOrders(pub Vec<Order>);
+
+/// Speichert den aktuell angenommenen Auftrag.
+#[derive(Resource, Default)]
+pub struct ActiveOrder {
+    pub order: Option<Order>,
+    pub time_left: f32,
+    pub failed: bool,
+}
+
+/// Speichert die Statistiken des Spielers.
+#[derive(Resource, Default)]
+pub struct PlayerStats {
+    pub completed_deliveries: u32,
+    pub money: u32,
+}
+
+/// Wird gesendet, wenn eine Lieferung erfolgreich abgeschlossen wurde.
+#[derive(Message)]
+pub struct DeliveryCompleted {
+    pub reward: u32,
+}
+
+/// Wird gesendet, wenn eine Lieferung fehlschlägt.
+#[derive(Message)]
+pub struct DeliveryFailed;
