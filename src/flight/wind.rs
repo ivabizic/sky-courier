@@ -15,10 +15,9 @@ pub(super) fn apply_wind(
     for (player, mut velocity) in &mut players {
         let acceleration = zones
             .iter()
-            .filter(|(zone, center)| {
-                player.translation.distance_squared(center.translation) <= zone.radius * zone.radius
+            .filter_map(|(zone, center)| {
+                zone.acceleration_at(center.translation, player.translation)
             })
-            .map(|(zone, _)| *zone.direction * zone.strength)
             .sum::<Vec3>();
 
         velocity

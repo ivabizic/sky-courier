@@ -1,9 +1,12 @@
 use bevy::{
+    ecs::system::SystemParam,
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,
+    ui::RelativeCursorPosition,
     window::{CursorGrabMode, CursorOptions},
 };
 
+use super::debug_hud::DebugHudPanel;
 use crate::player::Player;
 
 const MOUSE_SENSITIVITY: f32 = 0.002;
@@ -86,34 +89,46 @@ pub(crate) fn toggle_debug_camera(
     }
 }
 
+#[derive(SystemParam)]
+pub(crate) struct FollowCameraInput<'w> {
+    buttons: Res<'w, ButtonInput<MouseButton>>,
+    motion: Res<'w, AccumulatedMouseMotion>,
+    scroll: Res<'w, AccumulatedMouseScroll>,
+    scroll_conversion: Res<'w, MouseScrollPixelsPerLine>,
+}
+
 pub(crate) fn follow_player_camera(
-    mouse_buttons: Res<ButtonInput<MouseButton>>,
-    mouse_motion: Res<AccumulatedMouseMotion>,
-    mouse_scroll: Res<AccumulatedMouseScroll>,
-    scroll_conversion: Res<MouseScrollPixelsPerLine>,
+    mouse: FollowCameraInput,
     mut state: ResMut<DebugCameraState>,
     player_q: Query<&Transform, (With<Player>, Without<FollowCamera>)>,
     mut camera_q: Query<&mut Transform, (With<FollowCamera>, Without<Player>)>,
     mut cursor_options: Single<&mut CursorOptions>,
+    debug_panel: Query<(&Node, &RelativeCursorPosition), With<DebugHudPanel>>,
     time: Res<Time>,
 ) {
     if state.enabled {
         return;
     }
 
-    let scroll_y = mouse_scroll.to_lines(&scroll_conversion).delta.y;
-    state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 20.0);
+    if !cursor_options.visible
+        || !debug_panel
+            .single()
+            .is_ok_and(|(node, cursor)| DebugHudPanel::under_cursor(node, cursor))
+    {
+        let scroll_y = mouse.scroll.to_lines(&mouse.scroll_conversion).delta.y;
+        state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 20.0);
+    }
 
     // right-click to move camera
-    if mouse_buttons.just_pressed(MouseButton::Right) {
+    if mouse.buttons.just_pressed(MouseButton::Right) {
         lock_cursor(&mut cursor_options);
     }
-    if mouse_buttons.just_released(MouseButton::Right) {
+    if mouse.buttons.just_released(MouseButton::Right) {
         unlock_cursor(&mut cursor_options);
     }
 
-    if mouse_buttons.pressed(MouseButton::Right) {
-        let drag = Vec2::new(mouse_motion.delta.x, -mouse_motion.delta.y);
+    if mouse.buttons.pressed(MouseButton::Right) {
+        let drag = Vec2::new(mouse.motion.delta.x, -mouse.motion.delta.y);
         state.orbit_goal += drag * MOUSE_SENSITIVITY;
         state.orbit_goal.y = state.orbit_goal.y.clamp(-1.2, 1.2);
     }

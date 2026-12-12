@@ -7,6 +7,13 @@ pub struct WindZone {
     pub strength: f32,
 }
 
+impl WindZone {
+    pub(crate) fn acceleration_at(&self, center: Vec3, position: Vec3) -> Option<Vec3> {
+        (position.distance_squared(center) <= self.radius * self.radius)
+            .then_some(*self.direction * self.strength)
+    }
+}
+
 /// Markiert einen Landeplatz auf einem Dach.
 #[derive(Component)]
 pub struct LandingSpot {
