@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::{player::Player, shared::OrderAccepted};
+use crate::{city::DeliveryCompleted, player::Player, shared::OrderAccepted};
 
 #[derive(Component)]
 pub struct Cargo {
@@ -11,12 +11,20 @@ pub struct Cargo {
 #[derive(Component)]
 pub(super) struct CargoCrate;
 
-pub(super) fn load_cargo(
+pub(super) fn sync_cargo(
     mut commands: Commands,
     mut accepted: MessageReader<OrderAccepted>,
+    mut completed: MessageReader<DeliveryCompleted>,
     player: Single<Entity, With<Player>>,
 ) {
-    let Some(OrderAccepted(order)) = accepted.read().last() else {
+    let order = accepted.read().last();
+    if !completed.is_empty() {
+        completed.clear();
+        commands.entity(*player).remove::<Cargo>();
+        return;
+    }
+
+    let Some(OrderAccepted(order)) = order else {
         return;
     };
 
