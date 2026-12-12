@@ -6,6 +6,7 @@ use crate::{
     shared::*,
 };
 const MAP_SIZE: f32 = 240.0;
+const DELIVERY_REWARD: u32 = 5;
 
 pub struct CityPlugin;
 
@@ -259,19 +260,14 @@ pub(crate) fn check_delivery(
         active.order = None;
         active.time_left = 0.0;
 
-        let mut reward = 10;
-        reward += (order.weight * 2.0) as u32;
-
-        if order.fragile {
-            reward += 5;
-        }
-
-        completed.write(DeliveryCompleted { reward });
+        completed.write(DeliveryCompleted {
+            reward: DELIVERY_REWARD,
+        });
 
         stats.completed_deliveries += 1;
-        stats.money += reward;
+        stats.money += DELIVERY_REWARD;
 
-        info!("Lieferung erfolgreich! +{} Geld", reward);
+        info!("Lieferung erfolgreich! +{DELIVERY_REWARD} Münzen");
     }
 }
 
