@@ -15,7 +15,7 @@ use crate::{
     ui::camera::{DebugCameraState, FollowCamera, follow_player_camera, toggle_debug_camera},
 };
 
-const HORIZONTAL_SPEED: f32 = 2.0;
+pub(crate) const HORIZONTAL_SPEED: f32 = 6.0;
 const TURN_DECAY_RATE: f32 = 14.0;
 const GRAVITY: f32 = 9.8;
 const BROOM_THRUST: f32 = 19.6;
