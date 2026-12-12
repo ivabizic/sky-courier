@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::{player::Player, shared::OrderAccepted};
+use crate::{city::DeliveryCompleted, player::Player, shared::OrderAccepted};
 
 #[derive(Component)]
 pub struct Cargo {
@@ -29,6 +29,17 @@ pub(super) fn load_cargo(
         cargo.weight, cargo.fragile
     );
     commands.entity(*player).insert(cargo);
+}
+
+pub(super) fn unload_cargo(
+    mut commands: Commands,
+    mut completed: MessageReader<DeliveryCompleted>,
+    player: Single<Entity, With<Player>>,
+) {
+    if !completed.is_empty() {
+        completed.clear();
+        commands.entity(*player).remove::<Cargo>();
+    }
 }
 
 pub(super) fn cargo_crate(

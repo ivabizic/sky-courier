@@ -1,11 +1,15 @@
-use bevy::prelude::*;
+use bevy::{asset::uuid::Uuid, prelude::*};
 
 use crate::{
-    flight::wind::spawn_wind_zones,
-    player::Player,
+    flight::{broom::HORIZONTAL_SPEED, wind::spawn_wind_zones},
+    player::{LandedOn, Player},
     shared::*,
 };
 const MAP_SIZE: f32 = 240.0;
+const HOUSE_EDGE_MARGIN: f32 = 4.0;
+const HOUSE_SPACING: f32 = 8.0;
+const DELIVERY_REWARD: u32 = 5;
+const DELIVERY_APPROACH_TIME: f32 = 30.0;
 
 pub struct CityPlugin;
 
@@ -22,15 +26,9 @@ impl Plugin for CityPlugin {
             .insert_resource(SimpleRng(12345))
             .add_systems(Startup, (spawn_debug_scene, spawn_city, spawn_wind_zones))
             .add_systems(
-    Update,
-    (
-        create_orders,
-        collect_orders,
-        accept_order,
-        check_delivery,
-    )
-        .chain(),
-);
+                Update,
+                (create_orders, collect_orders, accept_order, check_delivery).chain(),
+            );
     }
 }
 
@@ -48,6 +46,12 @@ impl SimpleRng {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         ((self.0 >> 33) as usize) % max
+    }
+
+    fn next_coordinate(&mut self, limit: f32) -> f32 {
+        const STEPS: usize = 1 << 24;
+        let fraction = self.next_range(STEPS) as f32 / STEPS as f32;
+        (2.0 * fraction - 1.0) * limit
     }
 }
 
@@ -83,28 +87,49 @@ fn spawn_city(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let house_mesh = meshes.add(Cuboid::new(4.0, 3.0, 4.0));
+    let house = Cuboid::new(4.0, 3.0, 4.0);
+    let house_mesh = meshes.add(house);
     let house_mat = materials.add(Color::srgb(0.9, 0.6, 0.4));
-    let spot_mesh = meshes.add(Cylinder::new(1.2, 0.2));
+    let spot_mesh = meshes.add(Cylinder::new(
+        LandingSpot::RADIUS,
+        LandingSpot::HALF_HEIGHT * 2.0,
+    ));
     let spot_mat = materials.add(Color::srgb(1.0, 0.85, 0.2));
     let villager_mesh = meshes.add(Capsule3d::new(0.4, 1.0));
     let villager_mat = materials.add(Color::srgb(0.3, 0.4, 0.9));
 
-    let positions = [
-        (-12.0, -8.0),
-        (-4.0, 6.0),
-        (8.0, -6.0),
-        (14.0, 8.0),
-        (0.0, -14.0),
+    let names = [
+        "Anna", "Ben", "Clara", "David", "Emma", "Felix", "Greta", "Hugo", "Ida", "Jonas", "Kira",
+        "Lea", "Mara", "Noah", "Oskar", "Paul", "Rosa", "Sofia", "Theo", "Vera", "Anton", "Bruno",
+        "Carla", "Dora", "Elin", "Frieda", "Hannah", "Jakob", "Lina", "Milo",
     ];
-    let names = ["Anna", "Ben", "Clara", "David", "Emma"];
+    let mut rng = SimpleRng(Uuid::new_v4().as_u128() as u64);
+    let mut positions = Vec::<Vec2>::with_capacity(names.len());
+    let limit = MAP_SIZE * 0.5 - HOUSE_EDGE_MARGIN;
+    let spacing_squared = HOUSE_SPACING * HOUSE_SPACING;
 
-    for (i, (x, z)) in positions.iter().enumerate() {
+    for (i, name) in names.into_iter().enumerate() {
+        let position = loop {
+            let candidate = Vec2::new(rng.next_coordinate(limit), rng.next_coordinate(limit));
+            if candidate.length_squared() >= spacing_squared
+                && positions
+                    .iter()
+                    .all(|other| other.distance_squared(candidate) >= spacing_squared)
+            {
+                break candidate;
+            }
+        };
+        positions.push(position);
+        let Vec2 { x, y: z } = position;
+
         commands.spawn((
             Name::new(format!("House_{i}")),
+            HouseCollider {
+                half_size: house.half_size,
+            },
             Mesh3d(house_mesh.clone()),
             MeshMaterial3d(house_mat.clone()),
-            Transform::from_xyz(*x, 1.5, *z),
+            Transform::from_xyz(x, house.half_size.y, z),
         ));
 
         let spot = commands
@@ -113,19 +138,19 @@ fn spawn_city(
                 LandingSpot { id: i as u32 },
                 Mesh3d(spot_mesh.clone()),
                 MeshMaterial3d(spot_mat.clone()),
-                Transform::from_xyz(*x, 3.1, *z),
+                Transform::from_xyz(x, house.half_size.y * 2.0 + LandingSpot::HALF_HEIGHT, z),
             ))
             .id();
 
         commands.spawn((
-            Name::new(names[i]),
+            Name::new(name),
             Villager {
-                name: names[i].to_string(),
+                name: name.to_string(),
                 home: spot,
             },
             Mesh3d(villager_mesh.clone()),
             MeshMaterial3d(villager_mat.clone()),
-            Transform::from_xyz(*x + 3.0, 0.9, *z),
+            Transform::from_xyz(x + 3.0, 0.9, z),
         ));
     }
 }
@@ -177,6 +202,7 @@ pub(crate) fn accept_order(
     keys: Res<ButtonInput<KeyCode>>,
     mut open: ResMut<OpenOrders>,
     mut active: ResMut<ActiveOrder>,
+    player: Query<&Transform, With<Player>>,
     spots: Query<(&Name, &Transform), With<LandingSpot>>,
     mut writer: MessageWriter<OrderAccepted>,
 ) {
@@ -184,29 +210,32 @@ pub(crate) fn accept_order(
         return;
     }
 
-    let order = open.0.remove(0);
+    let mut order = open.0.remove(0);
+
+    if let Ok((name, transform)) = spots.get(order.to) {
+        if let Ok(player) = player.single() {
+            let distance = player.translation.xz().distance(transform.translation.xz());
+            let travel_time = (distance / HORIZONTAL_SPEED + DELIVERY_APPROACH_TIME).ceil();
+            order.time_limit = order.time_limit.max(travel_time);
+        }
+        info!(
+            "Auftrag angenommen! Ziel: {} bei {:?} ({:.0} s)",
+            name, transform.translation, order.time_limit
+        );
+    }
 
     active.time_left = order.time_limit;
     active.failed = false;
     active.order = Some(order.clone());
 
-    if let Ok((name, transform)) = spots.get(order.to) {
-        info!(
-            "Auftrag angenommen! Ziel: {} bei {:?}",
-            name, transform.translation
-        );
-    }
-
     writer.write(OrderAccepted(order));
 }
 
-
 /// Prüft, ob der Spieler den Auftrag rechtzeitig abliefert.
-fn check_delivery(
+pub(crate) fn check_delivery(
     time: Res<Time>,
     mut active: ResMut<ActiveOrder>,
-    player: Query<&Transform, With<Player>>,
-    spots: Query<&Transform, With<LandingSpot>>,
+    player: Query<&LandedOn, With<Player>>,
     mut completed: MessageWriter<DeliveryCompleted>,
     mut failed: MessageWriter<DeliveryFailed>,
     mut stats: ResMut<PlayerStats>,
@@ -215,7 +244,7 @@ fn check_delivery(
         return;
     }
 
-    let Some(order) = active.order.clone() else {
+    let Some(destination) = active.order.as_ref().map(|order| order.to) else {
         return;
     };
 
@@ -231,50 +260,24 @@ fn check_delivery(
         return;
     }
 
-    let Ok(player_transform) = player.single() else {
+    let Ok(landing) = player.single() else {
         return;
     };
 
-    let Ok(spot_transform) = spots.get(order.to) else {
-        return;
-    };
-
-    // Abstand auf der horizontalen Spielebene berechnen.
-    let player_pos = player_transform.translation;
-    let spot_pos = spot_transform.translation;
-
-    let horizontal_distance =
-        Vec2::new(player_pos.x, player_pos.z)
-            .distance(Vec2::new(spot_pos.x, spot_pos.z));
-
-        info!(
-    "Lieferungscheck: Spieler {:?}, Ziel {:?}, Abstand {:.2}",
-    player_pos,
-    spot_pos,
-    horizontal_distance
-);
-
-    // Lieferung erfolgreich, wenn der Spieler nah genug am Ziel ist.
-    if horizontal_distance < 5.0 {
+    if landing.0 == Some(destination) {
         active.order = None;
         active.time_left = 0.0;
 
-        let mut reward = 10;
-        reward += (order.weight * 2.0) as u32;
-
-        if order.fragile {
-            reward += 5;
-        }
-
-        completed.write(DeliveryCompleted { reward });
+        completed.write(DeliveryCompleted {
+            reward: DELIVERY_REWARD,
+        });
 
         stats.completed_deliveries += 1;
-        stats.money += reward;
+        stats.money += DELIVERY_REWARD;
 
-        info!("Lieferung erfolgreich! +{} Geld", reward);
+        info!("Lieferung erfolgreich! +{DELIVERY_REWARD} Münzen");
     }
 }
-
 
 /// Speichert alle Aufträge, die noch angenommen werden können.
 #[derive(Resource, Default)]
