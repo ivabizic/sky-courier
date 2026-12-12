@@ -1,12 +1,15 @@
-use bevy::prelude::*;
+use bevy::{asset::uuid::Uuid, prelude::*};
 
 use crate::{
-    flight::wind::spawn_wind_zones,
+    flight::{broom::HORIZONTAL_SPEED, wind::spawn_wind_zones},
     player::{LandedOn, Player},
     shared::*,
 };
 const MAP_SIZE: f32 = 240.0;
+const HOUSE_EDGE_MARGIN: f32 = 4.0;
+const HOUSE_SPACING: f32 = 8.0;
 const DELIVERY_REWARD: u32 = 5;
+const DELIVERY_APPROACH_TIME: f32 = 30.0;
 
 pub struct CityPlugin;
 
@@ -43,6 +46,12 @@ impl SimpleRng {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         ((self.0 >> 33) as usize) % max
+    }
+
+    fn next_coordinate(&mut self, limit: f32) -> f32 {
+        const STEPS: usize = 1 << 24;
+        let fraction = self.next_range(STEPS) as f32 / STEPS as f32;
+        (2.0 * fraction - 1.0) * limit
     }
 }
 
@@ -89,16 +98,30 @@ fn spawn_city(
     let villager_mesh = meshes.add(Capsule3d::new(0.4, 1.0));
     let villager_mat = materials.add(Color::srgb(0.3, 0.4, 0.9));
 
-    let positions = [
-        (-12.0, -8.0),
-        (-4.0, 6.0),
-        (8.0, -6.0),
-        (14.0, 8.0),
-        (0.0, -14.0),
+    let names = [
+        "Anna", "Ben", "Clara", "David", "Emma", "Felix", "Greta", "Hugo", "Ida", "Jonas", "Kira",
+        "Lea", "Mara", "Noah", "Oskar", "Paul", "Rosa", "Sofia", "Theo", "Vera", "Anton", "Bruno",
+        "Carla", "Dora", "Elin", "Frieda", "Hannah", "Jakob", "Lina", "Milo",
     ];
-    let names = ["Anna", "Ben", "Clara", "David", "Emma"];
+    let mut rng = SimpleRng(Uuid::new_v4().as_u128() as u64);
+    let mut positions = Vec::<Vec2>::with_capacity(names.len());
+    let limit = MAP_SIZE * 0.5 - HOUSE_EDGE_MARGIN;
+    let spacing_squared = HOUSE_SPACING * HOUSE_SPACING;
 
-    for (i, (x, z)) in positions.iter().enumerate() {
+    for (i, name) in names.into_iter().enumerate() {
+        let position = loop {
+            let candidate = Vec2::new(rng.next_coordinate(limit), rng.next_coordinate(limit));
+            if candidate.length_squared() >= spacing_squared
+                && positions
+                    .iter()
+                    .all(|other| other.distance_squared(candidate) >= spacing_squared)
+            {
+                break candidate;
+            }
+        };
+        positions.push(position);
+        let Vec2 { x, y: z } = position;
+
         commands.spawn((
             Name::new(format!("House_{i}")),
             HouseCollider {
@@ -106,7 +129,7 @@ fn spawn_city(
             },
             Mesh3d(house_mesh.clone()),
             MeshMaterial3d(house_mat.clone()),
-            Transform::from_xyz(*x, house.half_size.y, *z),
+            Transform::from_xyz(x, house.half_size.y, z),
         ));
 
         let spot = commands
@@ -115,19 +138,19 @@ fn spawn_city(
                 LandingSpot { id: i as u32 },
                 Mesh3d(spot_mesh.clone()),
                 MeshMaterial3d(spot_mat.clone()),
-                Transform::from_xyz(*x, house.half_size.y * 2.0 + LandingSpot::HALF_HEIGHT, *z),
+                Transform::from_xyz(x, house.half_size.y * 2.0 + LandingSpot::HALF_HEIGHT, z),
             ))
             .id();
 
         commands.spawn((
-            Name::new(names[i]),
+            Name::new(name),
             Villager {
-                name: names[i].to_string(),
+                name: name.to_string(),
                 home: spot,
             },
             Mesh3d(villager_mesh.clone()),
             MeshMaterial3d(villager_mat.clone()),
-            Transform::from_xyz(*x + 3.0, 0.9, *z),
+            Transform::from_xyz(x + 3.0, 0.9, z),
         ));
     }
 }
@@ -179,6 +202,7 @@ pub(crate) fn accept_order(
     keys: Res<ButtonInput<KeyCode>>,
     mut open: ResMut<OpenOrders>,
     mut active: ResMut<ActiveOrder>,
+    player: Query<&Transform, With<Player>>,
     spots: Query<(&Name, &Transform), With<LandingSpot>>,
     mut writer: MessageWriter<OrderAccepted>,
 ) {
@@ -186,18 +210,23 @@ pub(crate) fn accept_order(
         return;
     }
 
-    let order = open.0.remove(0);
+    let mut order = open.0.remove(0);
+
+    if let Ok((name, transform)) = spots.get(order.to) {
+        if let Ok(player) = player.single() {
+            let distance = player.translation.xz().distance(transform.translation.xz());
+            let travel_time = (distance / HORIZONTAL_SPEED + DELIVERY_APPROACH_TIME).ceil();
+            order.time_limit = order.time_limit.max(travel_time);
+        }
+        info!(
+            "Auftrag angenommen! Ziel: {} bei {:?} ({:.0} s)",
+            name, transform.translation, order.time_limit
+        );
+    }
 
     active.time_left = order.time_limit;
     active.failed = false;
     active.order = Some(order.clone());
-
-    if let Ok((name, transform)) = spots.get(order.to) {
-        info!(
-            "Auftrag angenommen! Ziel: {} bei {:?}",
-            name, transform.translation
-        );
-    }
 
     writer.write(OrderAccepted(order));
 }
