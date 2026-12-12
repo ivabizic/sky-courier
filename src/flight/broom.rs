@@ -3,14 +3,15 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::prelude::*;
 
 use super::{
-    cargo::{Cargo, cargo_crate, sync_cargo, update_cargo_visibility},
+    cargo::{Cargo, cargo_crate, load_cargo, unload_cargo, update_cargo_visibility},
+    collision::{LandingPads, resolve_motion},
     delivery_trail::DeliveryTrailOrigin,
     wind::apply_wind,
 };
 use crate::{
-    city::check_delivery,
-    player::{PLAYER_GROUND_HEIGHT, Player, spawn_player},
-    shared::OrderAccepted,
+    city::{accept_order, check_delivery},
+    player::{LandedOn, Player, spawn_player},
+    shared::HouseCollider,
     ui::camera::{DebugCameraState, FollowCamera, follow_player_camera, toggle_debug_camera},
 };
 
@@ -31,15 +32,20 @@ pub struct BroomPlugin;
 
 impl Plugin for BroomPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<OrderAccepted>()
-            .add_systems(Startup, attach_broom.after(spawn_player))
-            .add_systems(Update, sync_cargo.after(check_delivery).before(fly_broom))
-            .add_systems(Update, update_cargo_visibility.after(sync_cargo))
+        app.add_systems(Startup, attach_broom.after(spawn_player))
+            .add_systems(Update, load_cargo.after(accept_order).before(fly_broom))
+            .add_systems(
+                Update,
+                (unload_cargo, update_cargo_visibility)
+                    .chain()
+                    .after(check_delivery),
+            )
             .add_systems(
                 Update,
                 (apply_wind, fly_broom)
                     .chain()
                     .after(toggle_debug_camera)
+                    .before(check_delivery)
                     .before(follow_player_camera)
                     .run_if(|camera: Res<DebugCameraState>| !camera.enabled),
             );
@@ -55,8 +61,13 @@ pub(super) struct Velocity {
 fn fly_broom(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    mut players: Query<(&mut Transform, &mut Velocity, Option<&Cargo>), With<Player>>,
+    mut players: Query<
+        (&mut Transform, &mut Velocity, &mut LandedOn, Option<&Cargo>),
+        With<Player>,
+    >,
     camera: Query<&Transform, (With<FollowCamera>, Without<Player>)>,
+    houses: Query<(&Transform, &HouseCollider), Without<Player>>,
+    pads: LandingPads,
 ) {
     let Ok(camera) = camera.single() else {
         return;
@@ -89,7 +100,7 @@ fn fly_broom(
     };
     let delta = time.delta_secs();
 
-    for (mut transform, mut velocity, cargo) in &mut players {
+    for (mut transform, mut velocity, mut landed_on, cargo) in &mut players {
         let load = cargo.map_or(1.0, |cargo| {
             (1.0 + cargo.weight.max(0.0) * LOAD_FACTOR_PER_KG).min(MAX_LOAD_FACTOR)
         });
@@ -98,10 +109,16 @@ fn fly_broom(
         velocity.flight.y = (velocity.flight.y + (thrust - GRAVITY * load) * delta)
             .clamp(-sink_limit * load, MAX_CLIMB_SPEED / load);
 
-        transform.translation += (velocity.flight + velocity.wind) * delta;
-        if transform.translation.y <= PLAYER_GROUND_HEIGHT {
-            transform.translation.y = PLAYER_GROUND_HEIGHT;
-            velocity.flight.y = velocity.flight.y.max(0.0);
+        let contact = resolve_motion(
+            transform.translation,
+            (velocity.flight + velocity.wind) * delta,
+            &houses,
+            &pads,
+        );
+        transform.translation = contact.position;
+        landed_on.0 = contact.pad;
+        if contact.vertical_blocked {
+            velocity.flight.y = 0.0;
         }
 
         if horizontal != Vec3::ZERO {
