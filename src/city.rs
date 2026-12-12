@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::{
     flight::wind::spawn_wind_zones,
-    player::Player,
+    player::{LandedOn, Player},
     shared::*,
 };
 const MAP_SIZE: f32 = 240.0;
@@ -23,15 +23,9 @@ impl Plugin for CityPlugin {
             .insert_resource(SimpleRng(12345))
             .add_systems(Startup, (spawn_debug_scene, spawn_city, spawn_wind_zones))
             .add_systems(
-    Update,
-    (
-        create_orders,
-        collect_orders,
-        accept_order,
-        check_delivery,
-    )
-        .chain(),
-);
+                Update,
+                (create_orders, collect_orders, accept_order, check_delivery).chain(),
+            );
     }
 }
 
@@ -84,9 +78,13 @@ fn spawn_city(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let house_mesh = meshes.add(Cuboid::new(4.0, 3.0, 4.0));
+    let house = Cuboid::new(4.0, 3.0, 4.0);
+    let house_mesh = meshes.add(house);
     let house_mat = materials.add(Color::srgb(0.9, 0.6, 0.4));
-    let spot_mesh = meshes.add(Cylinder::new(1.2, 0.2));
+    let spot_mesh = meshes.add(Cylinder::new(
+        LandingSpot::RADIUS,
+        LandingSpot::HALF_HEIGHT * 2.0,
+    ));
     let spot_mat = materials.add(Color::srgb(1.0, 0.85, 0.2));
     let villager_mesh = meshes.add(Capsule3d::new(0.4, 1.0));
     let villager_mat = materials.add(Color::srgb(0.3, 0.4, 0.9));
@@ -103,9 +101,12 @@ fn spawn_city(
     for (i, (x, z)) in positions.iter().enumerate() {
         commands.spawn((
             Name::new(format!("House_{i}")),
+            HouseCollider {
+                half_size: house.half_size,
+            },
             Mesh3d(house_mesh.clone()),
             MeshMaterial3d(house_mat.clone()),
-            Transform::from_xyz(*x, 1.5, *z),
+            Transform::from_xyz(*x, house.half_size.y, *z),
         ));
 
         let spot = commands
@@ -114,7 +115,7 @@ fn spawn_city(
                 LandingSpot { id: i as u32 },
                 Mesh3d(spot_mesh.clone()),
                 MeshMaterial3d(spot_mat.clone()),
-                Transform::from_xyz(*x, 3.1, *z),
+                Transform::from_xyz(*x, house.half_size.y * 2.0 + LandingSpot::HALF_HEIGHT, *z),
             ))
             .id();
 
@@ -201,13 +202,11 @@ pub(crate) fn accept_order(
     writer.write(OrderAccepted(order));
 }
 
-
 /// Prüft, ob der Spieler den Auftrag rechtzeitig abliefert.
 pub(crate) fn check_delivery(
     time: Res<Time>,
     mut active: ResMut<ActiveOrder>,
-    player: Query<&Transform, With<Player>>,
-    spots: Query<&Transform, With<LandingSpot>>,
+    player: Query<&LandedOn, With<Player>>,
     mut completed: MessageWriter<DeliveryCompleted>,
     mut failed: MessageWriter<DeliveryFailed>,
     mut stats: ResMut<PlayerStats>,
@@ -216,7 +215,7 @@ pub(crate) fn check_delivery(
         return;
     }
 
-    let Some(order) = active.order.clone() else {
+    let Some(destination) = active.order.as_ref().map(|order| order.to) else {
         return;
     };
 
@@ -232,31 +231,11 @@ pub(crate) fn check_delivery(
         return;
     }
 
-    let Ok(player_transform) = player.single() else {
+    let Ok(landing) = player.single() else {
         return;
     };
 
-    let Ok(spot_transform) = spots.get(order.to) else {
-        return;
-    };
-
-    // Abstand auf der horizontalen Spielebene berechnen.
-    let player_pos = player_transform.translation;
-    let spot_pos = spot_transform.translation;
-
-    let horizontal_distance =
-        Vec2::new(player_pos.x, player_pos.z)
-            .distance(Vec2::new(spot_pos.x, spot_pos.z));
-
-        info!(
-    "Lieferungscheck: Spieler {:?}, Ziel {:?}, Abstand {:.2}",
-    player_pos,
-    spot_pos,
-    horizontal_distance
-);
-
-    // Lieferung erfolgreich, wenn der Spieler nah genug am Ziel ist.
-    if horizontal_distance < 5.0 {
+    if landing.0 == Some(destination) {
         active.order = None;
         active.time_left = 0.0;
 
@@ -270,7 +249,6 @@ pub(crate) fn check_delivery(
         info!("Lieferung erfolgreich! +{DELIVERY_REWARD} Münzen");
     }
 }
-
 
 /// Speichert alle Aufträge, die noch angenommen werden können.
 #[derive(Resource, Default)]
