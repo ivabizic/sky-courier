@@ -35,7 +35,13 @@ impl Plugin for CityPlugin {
 }
 
 #[derive(Resource)]
-struct OrderTimer(Timer);
+pub(crate) struct OrderTimer(Timer);
+
+impl OrderTimer {
+    pub(crate) fn seconds_until_next_order(&self) -> f32 {
+        self.0.remaining_secs()
+    }
+}
 
 /// Ein winziger Zufallsgenerator, damit wir kein extra Paket brauchen.
 #[derive(Resource)]
