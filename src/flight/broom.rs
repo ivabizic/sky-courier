@@ -3,11 +3,12 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::prelude::*;
 
 use super::{
-    cargo::{Cargo, cargo_crate, load_cargo, update_cargo_visibility},
+    cargo::{Cargo, cargo_crate, sync_cargo, update_cargo_visibility},
+    delivery_trail::DeliveryTrailOrigin,
     wind::apply_wind,
 };
 use crate::{
-    city::accept_order,
+    city::check_delivery,
     player::{PLAYER_GROUND_HEIGHT, Player, spawn_player},
     shared::OrderAccepted,
     ui::camera::{DebugCameraState, FollowCamera, follow_player_camera, toggle_debug_camera},
@@ -22,6 +23,9 @@ const MAX_SINK_SPEED: f32 = 0.8;
 const MAX_DESCENT_SPEED: f32 = 3.0;
 const LOAD_FACTOR_PER_KG: f32 = 0.08;
 const MAX_LOAD_FACTOR: f32 = 1.9;
+const BROOM_HANDLE_LENGTH: f32 = 1.85;
+const BROOM_HANDLE_CENTER: Vec3 = Vec3::new(0.0, -0.3, -0.2);
+const TRAIL_OFFSET_FROM_HANDLE_CENTER: Vec3 = Vec3::new(0.0, 0.12, -BROOM_HANDLE_LENGTH / 2.0);
 
 pub struct BroomPlugin;
 
@@ -29,8 +33,8 @@ impl Plugin for BroomPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<OrderAccepted>()
             .add_systems(Startup, attach_broom.after(spawn_player))
-            .add_systems(Update, load_cargo.after(accept_order).before(fly_broom))
-            .add_systems(Update, update_cargo_visibility.after(load_cargo))
+            .add_systems(Update, sync_cargo.after(check_delivery).before(fly_broom))
+            .add_systems(Update, update_cargo_visibility.after(sync_cargo))
             .add_systems(
                 Update,
                 (apply_wind, fly_broom)
@@ -120,10 +124,14 @@ fn attach_broom(
         children![
             (
                 Name::new("Broom Handle"),
-                Mesh3d(meshes.add(Cylinder::new(0.05, 1.85))),
+                Mesh3d(meshes.add(Cylinder::new(0.05, BROOM_HANDLE_LENGTH))),
                 MeshMaterial3d(materials.add(Color::srgb(0.38, 0.2, 0.09))),
-                Transform::from_xyz(0.0, -0.3, -0.2)
+                Transform::from_translation(BROOM_HANDLE_CENTER)
                     .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+            ),
+            (
+                DeliveryTrailOrigin,
+                Transform::from_translation(BROOM_HANDLE_CENTER + TRAIL_OFFSET_FROM_HANDLE_CENTER,),
             ),
             (
                 Name::new("Broom Bristles"),
