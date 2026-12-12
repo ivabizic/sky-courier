@@ -11,20 +11,12 @@ pub struct Cargo {
 #[derive(Component)]
 pub(super) struct CargoCrate;
 
-pub(super) fn sync_cargo(
+pub(super) fn load_cargo(
     mut commands: Commands,
     mut accepted: MessageReader<OrderAccepted>,
-    mut completed: MessageReader<DeliveryCompleted>,
     player: Single<Entity, With<Player>>,
 ) {
-    let order = accepted.read().last();
-    if !completed.is_empty() {
-        completed.clear();
-        commands.entity(*player).remove::<Cargo>();
-        return;
-    }
-
-    let Some(OrderAccepted(order)) = order else {
+    let Some(OrderAccepted(order)) = accepted.read().last() else {
         return;
     };
 
@@ -37,6 +29,17 @@ pub(super) fn sync_cargo(
         cargo.weight, cargo.fragile
     );
     commands.entity(*player).insert(cargo);
+}
+
+pub(super) fn unload_cargo(
+    mut commands: Commands,
+    mut completed: MessageReader<DeliveryCompleted>,
+    player: Single<Entity, With<Player>>,
+) {
+    if !completed.is_empty() {
+        completed.clear();
+        commands.entity(*player).remove::<Cargo>();
+    }
 }
 
 pub(super) fn cargo_crate(
