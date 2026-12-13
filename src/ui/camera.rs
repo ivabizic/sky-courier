@@ -13,6 +13,9 @@ const MOUSE_SENSITIVITY: f32 = 0.002;
 const FOLLOW_DECAY_RATE: f32 = 8.0;
 const ORBIT_DECAY_RATE: f32 = 18.0;
 const INITIAL_ORBIT_ANGLES: Vec2 = Vec2::new(0.0, 0.45);
+const ORBIT_AXES: Vec2 = Vec2::new(1.0, 0.0);
+const PITCH_LIMIT: f32 = 1.2;
+
 pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
@@ -115,8 +118,8 @@ pub(crate) fn follow_player_camera(
             .single()
             .is_ok_and(|(node, cursor)| DebugHudPanel::under_cursor(node, cursor))
     {
-        let scroll_y = mouse.scroll.to_lines(&mouse.scroll_conversion).delta.y;
-        state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 20.0);
+        let scroll_y = mouse_scroll.to_lines(&scroll_conversion).delta.y;
+        state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 30.0);
     }
 
     // right-click to move camera
@@ -127,10 +130,10 @@ pub(crate) fn follow_player_camera(
         unlock_cursor(&mut cursor_options);
     }
 
-    if mouse.buttons.pressed(MouseButton::Right) {
-        let drag = Vec2::new(mouse.motion.delta.x, -mouse.motion.delta.y);
-        state.orbit_goal += drag * MOUSE_SENSITIVITY;
-        state.orbit_goal.y = state.orbit_goal.y.clamp(-1.2, 1.2);
+    if mouse_buttons.pressed(MouseButton::Right) {
+        //nur horizontale bewegung
+        state.orbit_goal += mouse_motion.delta * ORBIT_AXES * MOUSE_SENSITIVITY;
+        state.orbit_goal.y = state.orbit_goal.y.clamp(-PITCH_LIMIT, PITCH_LIMIT);
     }
 
     let Ok(player) = player_q.single() else {
