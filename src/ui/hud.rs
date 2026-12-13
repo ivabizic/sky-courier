@@ -1,4 +1,6 @@
 use bevy::{prelude::*, text::FontSize};
+use crate::city::ActiveOrder;
+use crate::shared::Villager;
 
 pub struct HudPlugin;
 
@@ -6,7 +8,7 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudData>()
         .add_systems(Startup, setup_hud)
-        .add_systems(Update, render_hud);
+        .add_systems(Update, (sync_hud, render_hud).chain());
     }
 }
 
@@ -20,8 +22,8 @@ struct HudData {
 impl Default for HudData {
     fn default() -> Self {
         Self {
-            target: Some("Anna".to_string()),
-            time_left: 42.0,
+            target: Some("Target".to_string()),
+            time_left: 0.0,
             time_total: 60.0,
         }
     }
@@ -84,6 +86,27 @@ fn render_hud(
             } else {
                 Color::WHITE
             }
+        }
+    }
+}
+
+fn sync_hud(
+    active: Res<ActiveOrder>,
+    villagers: Query<&Villager>,
+    mut data: ResMut<HudData>,
+) {
+    data.time_left = active.time_left;
+    match &active.order {
+        Some(order) => {
+            data.time_total = order.time_limit;
+            data.target = villagers
+                .iter()
+                .find(|v| v.home == order.to)
+                .map(|v| v.name.clone());
+        }
+        None => {
+            data.time_total = 0.0;
+            data.target = None;
         }
     }
 }
