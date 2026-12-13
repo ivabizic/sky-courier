@@ -1,15 +1,21 @@
 use bevy::{
+    ecs::system::SystemParam,
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,
+    ui::RelativeCursorPosition,
     window::{CursorGrabMode, CursorOptions},
 };
 
+use super::debug_hud::DebugHudPanel;
 use crate::player::Player;
 
 const MOUSE_SENSITIVITY: f32 = 0.002;
 const FOLLOW_DECAY_RATE: f32 = 8.0;
 const ORBIT_DECAY_RATE: f32 = 18.0;
 const INITIAL_ORBIT_ANGLES: Vec2 = Vec2::new(0.0, 0.45);
+const ORBIT_AXES: Vec2 = Vec2::new(1.0, 0.0);
+const PITCH_LIMIT: f32 = 1.2;
+
 pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
@@ -86,36 +92,48 @@ pub(crate) fn toggle_debug_camera(
     }
 }
 
+#[derive(SystemParam)]
+pub(crate) struct FollowCameraInput<'w> {
+    buttons: Res<'w, ButtonInput<MouseButton>>,
+    motion: Res<'w, AccumulatedMouseMotion>,
+    scroll: Res<'w, AccumulatedMouseScroll>,
+    scroll_conversion: Res<'w, MouseScrollPixelsPerLine>,
+}
+
 pub(crate) fn follow_player_camera(
-    mouse_buttons: Res<ButtonInput<MouseButton>>,
-    mouse_motion: Res<AccumulatedMouseMotion>,
-    mouse_scroll: Res<AccumulatedMouseScroll>,
-    scroll_conversion: Res<MouseScrollPixelsPerLine>,
+    mouse: FollowCameraInput,
     mut state: ResMut<DebugCameraState>,
     player_q: Query<&Transform, (With<Player>, Without<FollowCamera>)>,
     mut camera_q: Query<&mut Transform, (With<FollowCamera>, Without<Player>)>,
     mut cursor_options: Single<&mut CursorOptions>,
+    debug_panel: Query<(&Node, &RelativeCursorPosition), With<DebugHudPanel>>,
     time: Res<Time>,
 ) {
     if state.enabled {
         return;
     }
 
-    let scroll_y = mouse_scroll.to_lines(&scroll_conversion).delta.y;
-    state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 20.0);
+    if !cursor_options.visible
+        || !debug_panel
+            .single()
+            .is_ok_and(|(node, cursor)| DebugHudPanel::under_cursor(node, cursor))
+    {
+        let scroll_y = mouse_scroll.to_lines(&scroll_conversion).delta.y;
+        state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 30.0);
+    }
 
     // right-click to move camera
-    if mouse_buttons.just_pressed(MouseButton::Right) {
+    if mouse.buttons.just_pressed(MouseButton::Right) {
         lock_cursor(&mut cursor_options);
     }
-    if mouse_buttons.just_released(MouseButton::Right) {
+    if mouse.buttons.just_released(MouseButton::Right) {
         unlock_cursor(&mut cursor_options);
     }
 
     if mouse_buttons.pressed(MouseButton::Right) {
-        let drag = Vec2::new(mouse_motion.delta.x, -mouse_motion.delta.y);
-        state.orbit_goal += drag * MOUSE_SENSITIVITY;
-        state.orbit_goal.y = state.orbit_goal.y.clamp(-1.2, 1.2);
+        //nur horizontale bewegung
+        state.orbit_goal += mouse_motion.delta * ORBIT_AXES * MOUSE_SENSITIVITY;
+        state.orbit_goal.y = state.orbit_goal.y.clamp(-PITCH_LIMIT, PITCH_LIMIT);
     }
 
     let Ok(player) = player_q.single() else {

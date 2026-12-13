@@ -53,9 +53,16 @@ impl Plugin for BroomPlugin {
 }
 
 #[derive(Component, Default)]
-pub(super) struct Velocity {
-    flight: Vec3,
-    pub(super) wind: Vec3,
+pub(crate) struct Velocity {
+    pub(crate) flight: Vec3,
+    pub(crate) wind: Vec3,
+    pub(crate) travel: Vec3,
+}
+
+pub(crate) fn cargo_load_factor(cargo: Option<&Cargo>) -> f32 {
+    cargo.map_or(1.0, |cargo| {
+        (1.0 + cargo.weight.max(0.0) * LOAD_FACTOR_PER_KG).min(MAX_LOAD_FACTOR)
+    })
 }
 
 fn fly_broom(
@@ -120,6 +127,11 @@ fn fly_broom(
         if contact.vertical_blocked {
             velocity.flight.y = 0.0;
         }
+        velocity.travel = if delta > 0.0 {
+            (transform.translation - previous) / delta
+        } else {
+            Vec3::ZERO
+        };
 
         if horizontal != Vec3::ZERO {
             let heading = Transform::IDENTITY.looking_to(horizontal, Vec3::Y).rotation;

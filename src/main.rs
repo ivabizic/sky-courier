@@ -9,7 +9,7 @@ mod ui;
 use city::CityPlugin;
 use flight::{broom::BroomPlugin, delivery_trail::DeliveryTrailPlugin};
 use player::PlayerPlugin;
-use ui::{camera::CameraPlugin, coin_hud::CoinHudPlugin};
+use ui::{camera::CameraPlugin, coin_hud::CoinHudPlugin, debug_hud::DebugHudPlugin};
 
 fn main() -> AppExit {
     App::new()
@@ -21,6 +21,7 @@ fn main() -> AppExit {
             CityPlugin,
             DeliveryTrailPlugin,
             CoinHudPlugin,
+            DebugHudPlugin,
         ))
         .insert_resource(GlobalAmbientLight {
             color: Color::srgb(1.0, 0.94, 0.82),
