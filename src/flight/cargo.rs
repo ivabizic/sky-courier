@@ -39,6 +39,17 @@ pub(super) fn sync_cargo(
     commands.entity(*player).insert(cargo);
 }
 
+pub(super) fn unload_cargo(
+    mut commands: Commands,
+    mut completed: MessageReader<DeliveryCompleted>,
+    player: Single<Entity, With<Player>>,
+) {
+    if !completed.is_empty() {
+        completed.clear();
+        commands.entity(*player).remove::<Cargo>();
+    }
+}
+
 pub(super) fn cargo_crate(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
