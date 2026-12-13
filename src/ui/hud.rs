@@ -1,14 +1,14 @@
-use bevy::{prelude::*, text::FontSize};
 use crate::city::ActiveOrder;
 use crate::shared::Villager;
+use bevy::{prelude::*, text::FontSize};
 
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudData>()
-        .add_systems(Startup, setup_hud)
-        .add_systems(Update, (sync_hud, render_hud).chain());
+            .add_systems(Startup, setup_hud)
+            .add_systems(Update, (sync_hud, render_hud).chain());
     }
 }
 
@@ -37,32 +37,30 @@ enum HudField {
 
 fn setup_hud(mut commands: Commands) {
     //oben mittig: auftrag & zeit
-    commands.spawn(Node {
-        width: percent(100),
-        height: percent(100),
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::FlexStart,
-        padding: UiRect::all(px(12)),
-        ..default()
-    })
-    .with_children(|root| {
-        root.spawn(Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            padding: UiRect::all(px(8)),
+    commands
+        .spawn(Node {
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::FlexStart,
+            padding: UiRect::all(px(12)),
             ..default()
         })
-        .with_children(|panel| {
-            panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
-            panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
+        .with_children(|root| {
+            root.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px(8)),
+                ..default()
+            })
+            .with_children(|panel| {
+                panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
+            });
         });
-    });
 }
 
-fn render_hud(
-    data: Res<HudData>,
-    mut texts: Query<(&HudField, &mut Text, &mut TextColor)>
-) {
+fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut TextColor)>) {
     if !data.is_changed() {
         return;
     }
@@ -90,11 +88,7 @@ fn render_hud(
     }
 }
 
-fn sync_hud(
-    active: Res<ActiveOrder>,
-    villagers: Query<&Villager>,
-    mut data: ResMut<HudData>,
-) {
+fn sync_hud(active: Res<ActiveOrder>, villagers: Query<&Villager>, mut data: ResMut<HudData>) {
     data.time_left = active.time_left;
     match &active.order {
         Some(order) => {
@@ -122,7 +116,7 @@ fn hud_text(field: HudField, size: f32, color: Color) -> impl Bundle {
         TextColor(color),
         TextShadow {
             offset: Vec2::new(2.0, 2.0),
-            color: Color::srgba(0.0, 0.0, 0.0, 0.8)
+            color: Color::srgba(0.0, 0.0, 0.0, 0.8),
         },
     )
 }
