@@ -202,7 +202,7 @@ pub(crate) fn accept_order(
 
 
 /// Prüft, ob der Spieler den Auftrag rechtzeitig abliefert.
-fn check_delivery(
+pub(crate) fn check_delivery(
     time: Res<Time>,
     mut active: ResMut<ActiveOrder>,
     player: Query<&Transform, With<Player>>,
