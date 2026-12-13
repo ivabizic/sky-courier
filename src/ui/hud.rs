@@ -15,8 +15,6 @@ struct HudData {
     target: Option<String>,
     time_left: f32,
     time_total: f32,
-    coins: u32,
-    level: u32,
 }
 
 impl Default for HudData {
@@ -25,8 +23,6 @@ impl Default for HudData {
             target: Some("Anna".to_string()),
             time_left: 42.0,
             time_total: 60.0,
-            coins: 420,
-            level: 1,
         }
     }
 }
@@ -35,8 +31,6 @@ impl Default for HudData {
 enum HudField {
     Target,
     Time,
-    Coins,
-    Level,
 }
 
 fn setup_hud(mut commands: Commands) {
@@ -61,22 +55,6 @@ fn setup_hud(mut commands: Commands) {
             panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
         });
     });
-
-    //oben rechts: coins & level
-    commands.spawn((Node {
-        position_type: PositionType::Absolute,
-        top: px(12),
-        right: px(12),
-        flex_direction: FlexDirection::Column,
-        padding: UiRect::all(px(8)),
-        ..default()
-    },
-    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-    ))
-    .with_children(|panel| {
-        panel.spawn(hud_text(HudField::Coins, 20.0, Color::srgb(1.0, 0.9, 0.6)));
-        panel.spawn(hud_text(HudField::Level, 20.0, Color::srgb(1.0, 0.9, 0.6)));
-    });
 }
 
 fn render_hud(
@@ -99,8 +77,6 @@ fn render_hud(
                     String::new()
                 }
             }
-            HudField::Coins => format!("Coins: {}", data.coins),
-            HudField::Level => format!("Besen-Lv: {}", data.level),
         };
         if matches!(field, HudField::Time) {
             color.0 = if data.time_left < data.time_total * 0.2 {
