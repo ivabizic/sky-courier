@@ -22,9 +22,9 @@ struct HudData {
 impl Default for HudData {
     fn default() -> Self {
         Self {
-            target: Some("Target".to_string()),
+            target: Some("None".to_string()),
             time_left: 0.0,
-            time_total: 60.0,
+            time_total: 0.0,
         }
     }
 }
