@@ -1,22 +1,34 @@
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::UiSystems};
 
-use crate::city::{PlayerStats, check_delivery};
+use crate::{
+    city::{PlayerStats, check_delivery},
+    flight::cargo::Cargo,
+    player::Player,
+};
 
 pub(crate) struct CoinHudPlugin;
 
 impl Plugin for CoinHudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_coin_hud).add_systems(
-            Update,
-            update_coin_balance
-                .after(check_delivery)
-                .run_if(resource_changed::<PlayerStats>),
-        );
+        app.add_systems(Startup, spawn_coin_hud)
+            .add_systems(
+                Update,
+                update_coin_balance
+                    .after(check_delivery)
+                    .run_if(resource_changed::<PlayerStats>),
+            )
+            .add_systems(
+                PostUpdate,
+                update_cargo_condition.before(UiSystems::Content),
+            );
     }
 }
 
 #[derive(Component)]
 struct CoinBalanceText;
+
+#[derive(Component)]
+struct CargoConditionText;
 
 fn spawn_coin_hud(mut commands: Commands, stats: Res<PlayerStats>) {
     commands.spawn((
@@ -60,6 +72,17 @@ fn spawn_coin_hud(mut commands: Commands, stats: Res<PlayerStats>) {
                 TextFont::from_font_size(18.0),
                 TextColor(Color::srgb(1.0, 0.96, 0.86)),
             ),
+            (
+                CargoConditionText,
+                Node {
+                    display: Display::None,
+                    margin: UiRect::left(px(4)),
+                    ..default()
+                },
+                Text::default(),
+                TextFont::from_font_size(16.0),
+                TextColor(Color::srgb(1.0, 0.96, 0.86)),
+            ),
         ],
     ));
 }
@@ -69,4 +92,27 @@ fn update_coin_balance(
     mut balance: Single<&mut Text, With<CoinBalanceText>>,
 ) {
     balance.0 = stats.money.to_string();
+}
+
+fn update_cargo_condition(
+    cargo: Query<&Cargo, With<Player>>,
+    label: Single<(&mut Node, &mut Text), With<CargoConditionText>>,
+) {
+    let (node, mut text) = label.into_inner();
+    let display = if let Ok(cargo) = cargo.single() {
+        let label = if cargo.fragile {
+            "Fragile cargo"
+        } else {
+            "Cargo"
+        };
+        text.set_if_neq(Text::new(format!(
+            "{label} {:.0}%",
+            cargo.condition() * 100.0
+        )));
+        Display::Flex
+    } else {
+        Display::None
+    };
+    node.map_unchanged(|node| &mut node.display)
+        .set_if_neq(display);
 }
