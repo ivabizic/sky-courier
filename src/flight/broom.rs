@@ -60,6 +60,8 @@ pub(crate) struct Velocity {
     pub(crate) flight: Vec3,
     pub(crate) wind: Vec3,
     pub(crate) travel: Vec3,
+    pub(super) in_wind_zone: bool,
+    blocked_axes: BVec3,
 }
 
 pub(crate) fn cargo_load_factor(cargo: Option<&Cargo>) -> f32 {
@@ -72,7 +74,12 @@ fn fly_broom(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
     mut players: Query<
-        (&mut Transform, &mut Velocity, &mut LandedOn, Option<&Cargo>),
+        (
+            &mut Transform,
+            &mut Velocity,
+            &mut LandedOn,
+            Option<&mut Cargo>,
+        ),
         With<Player>,
     >,
     camera: Query<&Transform, (With<FollowCamera>, Without<Player>)>,
@@ -112,7 +119,7 @@ fn fly_broom(
     let delta = time.delta_secs();
 
     for (mut transform, mut velocity, mut landed_on, cargo) in &mut players {
-        let load = cargo_load_factor(cargo);
+        let load = cargo_load_factor(cargo.as_deref());
         let target_vertical = if climb {
             MAX_CLIMB_SPEED / load
         } else if descend {
@@ -120,25 +127,40 @@ fn fly_broom(
         } else {
             -MAX_SINK_SPEED * load
         };
-        let mut horizontal = velocity.flight.with_y(0.0);
+        let previous_flight = velocity.flight;
+        let mut horizontal = previous_flight.with_y(0.0);
         horizontal.smooth_nudge(&target_horizontal, horizontal_response, delta);
         if braking && horizontal.length_squared() < STOP_SPEED * STOP_SPEED {
             horizontal = Vec3::ZERO;
         }
-        let mut vertical = velocity.flight.y;
+        let mut vertical = previous_flight.y;
         vertical.smooth_nudge(&target_vertical, VERTICAL_RESPONSE, delta);
         velocity.flight = horizontal.with_y(vertical);
 
         let previous = transform.translation;
-        let contact = resolve_motion(
-            previous,
-            (velocity.flight + velocity.wind) * delta,
-            &houses,
-            &pads,
-        );
+        let approach_velocity = velocity.flight + velocity.wind;
+        let contact = resolve_motion(previous, approach_velocity * delta, &houses, &pads);
+        if delta > 0.0 {
+            if let Some(mut cargo) = cargo {
+                let new_contact = contact.blocked & !velocity.blocked_axes;
+                let impact = Vec3::select(new_contact, approach_velocity, Vec3::ZERO);
+                let speed_change = Vec3::select(
+                    contact.blocked,
+                    Vec3::ZERO,
+                    velocity.flight - previous_flight,
+                );
+                cargo.apply_flight_damage(
+                    speed_change.length(),
+                    impact.length(),
+                    velocity.in_wind_zone,
+                    delta,
+                );
+            }
+            velocity.blocked_axes = contact.blocked;
+        }
         transform.translation = contact.position;
         landed_on.0 = contact.pad;
-        if contact.vertical_blocked {
+        if contact.blocked.y {
             velocity.flight.y = 0.0;
         }
         velocity.travel = if delta > 0.0 {
