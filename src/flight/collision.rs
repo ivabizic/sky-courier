@@ -11,7 +11,7 @@ pub(super) type LandingPads<'w, 's> =
 pub(super) struct FlightContact {
     pub position: Vec3,
     pub pad: Option<Entity>,
-    pub vertical_blocked: bool,
+    pub blocked: BVec3,
 }
 
 pub(super) fn resolve_motion(
@@ -21,7 +21,7 @@ pub(super) fn resolve_motion(
     pads: &LandingPads,
 ) -> FlightContact {
     let mut pad = None;
-    let mut vertical_blocked = false;
+    let mut blocked = BVec3::FALSE;
 
     // sweep each axis to nearest surface so rider can slide along walls
     // resolve height last so landing uses riders updated horizontal pos
@@ -55,20 +55,18 @@ pub(super) fn resolve_motion(
         }
 
         position[axis] = sweep.end;
-        if axis == 1 {
-            vertical_blocked = sweep.blocked;
-        }
+        blocked.set(axis, sweep.blocked);
     }
 
     if position.y <= PLAYER_HALF_SIZE {
         position.y = PLAYER_HALF_SIZE;
-        vertical_blocked = true;
+        blocked.y = true;
     }
 
     FlightContact {
         position,
         pad,
-        vertical_blocked,
+        blocked,
     }
 }
 
