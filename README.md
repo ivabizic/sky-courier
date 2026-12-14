@@ -23,6 +23,16 @@ Start with `src/main.rs`. It starts the Bevy app and registers the player,
 camera, and city plugins. The plugins set up the game world in Bevy's `Startup`
 schedule and run movement, camera controls, and order generation in `Update`.
 
+## Defining a wind zone
+
+Add an entry to the list in `spawn_wind_zones` in [src/flight/wind.rs](src/flight/wind.rs).
+
+```rust
+("North Wind Zone", Vec3::new(0.0, 4.0, -35.0), 10.0, Dir3::X, 7.0),
+```
+
+The values are the name, center `(x, y, z)`, spherical radius, wind direction, and acceleration in world units per second squared. `Dir3::X` pushes toward positive X. Use a radius comfortably larger than the center's height so the zone reaches the ground and can be marked there.
+
 ## Local checks
 
 ```sh

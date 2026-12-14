@@ -5,8 +5,7 @@ edition = "2024"
 rust-version = "1.97.1"
 
 [dependencies]
-bevy = "0.20"
-
+bevy = { version = "0.20", default-features = false, features = ["3d", "ui"] }
 [profile.dev]
 opt-level = 1
 
