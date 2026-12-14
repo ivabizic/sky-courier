@@ -13,12 +13,14 @@ pub(super) fn apply_wind(
     mut players: Query<(&Transform, &mut Velocity), With<Player>>,
 ) {
     for (player, mut velocity) in &mut players {
-        let acceleration = zones
+        let mut accelerations = zones
             .iter()
             .filter_map(|(zone, center)| {
                 zone.acceleration_at(center.translation, player.translation)
             })
-            .sum::<Vec3>();
+            .peekable();
+        velocity.in_wind_zone = accelerations.peek().is_some();
+        let acceleration = accelerations.sum::<Vec3>();
 
         velocity
             .wind
