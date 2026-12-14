@@ -16,9 +16,12 @@ use crate::{
 };
 
 pub(crate) const HORIZONTAL_SPEED: f32 = 6.0;
-const TURN_DECAY_RATE: f32 = 14.0;
-const GRAVITY: f32 = 9.8;
-const BROOM_THRUST: f32 = 19.6;
+const HORIZONTAL_RESPONSE: f32 = 5.0;
+const BRAKING_RESPONSE: f32 = 7.0;
+const STOP_SPEED: f32 = 0.02;
+const VERTICAL_RESPONSE: f32 = 6.0;
+const ATTITUDE_RESPONSE: f32 = 9.0;
+const MAX_BANK_ANGLE: f32 = 0.4;
 const MAX_CLIMB_SPEED: f32 = 3.0;
 const MAX_SINK_SPEED: f32 = 0.8;
 const MAX_DESCENT_SPEED: f32 = 3.0;
@@ -97,22 +100,34 @@ fn fly_broom(
         direction += right;
     }
 
-    let horizontal = direction.normalize_or_zero() * HORIZONTAL_SPEED;
-    let (thrust, sink_limit) = if keys.pressed(KeyCode::Space) {
-        (BROOM_THRUST, MAX_SINK_SPEED)
-    } else if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
-        (-BROOM_THRUST, MAX_DESCENT_SPEED)
+    let target_horizontal = direction.normalize_or_zero() * HORIZONTAL_SPEED;
+    let braking = target_horizontal == Vec3::ZERO;
+    let horizontal_response = if braking {
+        BRAKING_RESPONSE
     } else {
-        (0.0, MAX_SINK_SPEED)
+        HORIZONTAL_RESPONSE
     };
+    let climb = keys.pressed(KeyCode::Space);
+    let descend = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     let delta = time.delta_secs();
 
     for (mut transform, mut velocity, mut landed_on, cargo) in &mut players {
         let load = cargo_load_factor(cargo);
-        velocity.flight.x = horizontal.x;
-        velocity.flight.z = horizontal.z;
-        velocity.flight.y = (velocity.flight.y + (thrust - GRAVITY * load) * delta)
-            .clamp(-sink_limit * load, MAX_CLIMB_SPEED / load);
+        let target_vertical = if climb {
+            MAX_CLIMB_SPEED / load
+        } else if descend {
+            -MAX_DESCENT_SPEED * load
+        } else {
+            -MAX_SINK_SPEED * load
+        };
+        let mut horizontal = velocity.flight.with_y(0.0);
+        horizontal.smooth_nudge(&target_horizontal, horizontal_response, delta);
+        if braking && horizontal.length_squared() < STOP_SPEED * STOP_SPEED {
+            horizontal = Vec3::ZERO;
+        }
+        let mut vertical = velocity.flight.y;
+        vertical.smooth_nudge(&target_vertical, VERTICAL_RESPONSE, delta);
+        velocity.flight = horizontal.with_y(vertical);
 
         let previous = transform.translation;
         let contact = resolve_motion(
@@ -132,13 +147,30 @@ fn fly_broom(
             Vec3::ZERO
         };
 
-        if horizontal != Vec3::ZERO {
-            let heading = Transform::IDENTITY.looking_to(horizontal, Vec3::Y).rotation;
-            transform
-                .rotation
-                .smooth_nudge(&heading, TURN_DECAY_RATE, delta);
-        }
+        update_broom_attitude(&mut transform, horizontal, target_horizontal, delta);
     }
+}
+
+fn update_broom_attitude(
+    transform: &mut Transform,
+    horizontal: Vec3,
+    target_horizontal: Vec3,
+    delta: f32,
+) {
+    let forward = if horizontal == Vec3::ZERO {
+        transform.forward().with_y(0.0).normalize()
+    } else {
+        horizontal.normalize()
+    };
+    let right = forward.cross(Vec3::Y);
+    let turn = target_horizontal.dot(right) / HORIZONTAL_SPEED;
+    let speed_fraction = horizontal.length() / HORIZONTAL_SPEED;
+    let bank = -MAX_BANK_ANGLE * turn * speed_fraction;
+    let heading = Transform::IDENTITY.looking_to(forward, Vec3::Y).rotation;
+    let attitude = heading * Quat::from_rotation_z(bank);
+    transform
+        .rotation
+        .smooth_nudge(&attitude, ATTITUDE_RESPONSE, delta);
 }
 
 fn attach_broom(
