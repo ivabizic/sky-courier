@@ -18,7 +18,7 @@ use crate::{
         broom::{Velocity, cargo_load_factor},
         cargo::Cargo,
     },
-    player::{PLAYER_GROUND_HEIGHT, Player},
+    player::{PLAYER_HALF_SIZE, Player},
     shared::{LandingSpot, Order, Villager, WindZone},
 };
 
@@ -267,7 +267,7 @@ impl FlightData<'_, '_> {
             return "Player unavailable".into();
         };
         let position = player.translation;
-        let altitude = (position.y - PLAYER_GROUND_HEIGHT).max(0.0);
+        let altitude = (position.y - PLAYER_HALF_SIZE).max(0.0);
         let (mode, travel) = if self.camera_state.enabled {
             ("Free camera (broom paused)", Vec3::ZERO)
         } else {

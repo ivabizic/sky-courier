@@ -118,7 +118,7 @@ pub(crate) fn follow_player_camera(
             .single()
             .is_ok_and(|(node, cursor)| DebugHudPanel::under_cursor(node, cursor))
     {
-        let scroll_y = mouse_scroll.to_lines(&scroll_conversion).delta.y;
+        let scroll_y = mouse.scroll.to_lines(&mouse.scroll_conversion).delta.y;
         state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 30.0);
     }
 
@@ -130,9 +130,9 @@ pub(crate) fn follow_player_camera(
         unlock_cursor(&mut cursor_options);
     }
 
-    if mouse_buttons.pressed(MouseButton::Right) {
+    if mouse.buttons.pressed(MouseButton::Right) {
         //nur horizontale bewegung
-        state.orbit_goal += mouse_motion.delta * ORBIT_AXES * MOUSE_SENSITIVITY;
+        state.orbit_goal += mouse.motion.delta * ORBIT_AXES * MOUSE_SENSITIVITY;
         state.orbit_goal.y = state.orbit_goal.y.clamp(-PITCH_LIMIT, PITCH_LIMIT);
     }
 

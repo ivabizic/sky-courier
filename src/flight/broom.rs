@@ -108,16 +108,15 @@ fn fly_broom(
     let delta = time.delta_secs();
 
     for (mut transform, mut velocity, mut landed_on, cargo) in &mut players {
-        let load = cargo.map_or(1.0, |cargo| {
-            (1.0 + cargo.weight.max(0.0) * LOAD_FACTOR_PER_KG).min(MAX_LOAD_FACTOR)
-        });
+        let load = cargo_load_factor(cargo);
         velocity.flight.x = horizontal.x;
         velocity.flight.z = horizontal.z;
         velocity.flight.y = (velocity.flight.y + (thrust - GRAVITY * load) * delta)
             .clamp(-sink_limit * load, MAX_CLIMB_SPEED / load);
 
+        let previous = transform.translation;
         let contact = resolve_motion(
-            transform.translation,
+            previous,
             (velocity.flight + velocity.wind) * delta,
             &houses,
             &pads,
