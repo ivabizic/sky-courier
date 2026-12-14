@@ -4,6 +4,7 @@ pub struct BirdsPlugin;
 
 #[derive(Component)]
 struct Bird;
+const WORLD_LIMIT : f32=20.0;
 
 impl Plugin for BirdsPlugin {
     fn build(&self, app: &mut App) {
@@ -36,13 +37,22 @@ fn spawn_birds(
             Bird,
             Mesh3d(bird_mesh.clone()),
             MeshMaterial3d(bird_mat.clone()),
-            Transform::from_xyz(x, 10.0, z), // Höhe 10 = über den Dächern
+            Transform::from_xyz(x, 5.0, z), // Höhe 5
             Velocity(velocity), //jeder Vogel hat eine eigene Richtung und Geschwindigkeit
         ));
     }
 }
-fn move_birds(mut query: Query<(&mut Transform, &Velocity), With<Bird>>, time: Res<Time>) {
-    for (mut transform, velocity) in query.iter_mut() {
+fn move_birds(mut query: Query<(&mut Transform, &mut Velocity), With<Bird>>, time: Res<Time>) {
+    for (mut transform, mut velocity) in query.iter_mut() {
         transform.translation += velocity.0 * time.delta_secs();
+
+    if transform.translation.x.abs() > WORLD_LIMIT {
+        velocity.0.x = -velocity.0.x; // Richtungswechsel in X
+
     }
+
+    if transform.translation.z.abs() > WORLD_LIMIT {
+        velocity.0.z = -velocity.0.z; // Richtungswechsel in Z
+    }
+}
 }
