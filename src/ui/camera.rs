@@ -20,11 +20,13 @@ pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup_camera)
+        app.add_systems(OnEnter(crate::Screen::Playing), setup_camera)
             .init_resource::<DebugCameraState>()
             .add_systems(
                 Update,
-                (toggle_debug_camera, follow_player_camera, move_debug_camera).chain(),
+                (toggle_debug_camera, follow_player_camera, move_debug_camera)
+                    .chain()
+                    .in_set(crate::Gameplay),
             );
     }
 }

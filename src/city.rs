@@ -24,10 +24,15 @@ impl Plugin for CityPlugin {
             .init_resource::<PlayerStats>()
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
-            .add_systems(Startup, (spawn_debug_scene, spawn_city, spawn_wind_zones))
+            .add_systems(
+                OnEnter(crate::Screen::Playing),
+                (spawn_debug_scene, spawn_city, spawn_wind_zones),
+            )
             .add_systems(
                 Update,
-                (create_orders, collect_orders, accept_order, check_delivery).chain(),
+                (create_orders, collect_orders, accept_order, check_delivery)
+                    .chain()
+                    .in_set(crate::Gameplay),
             );
     }
 }

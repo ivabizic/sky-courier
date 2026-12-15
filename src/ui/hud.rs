@@ -7,8 +7,11 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudData>()
-            .add_systems(Startup, setup_hud)
-            .add_systems(Update, (sync_hud, render_hud).chain());
+            .add_systems(OnEnter(crate::Screen::Playing), setup_hud)
+            .add_systems(
+                Update,
+                (sync_hud, render_hud).chain().in_set(crate::Gameplay),
+            );
     }
 }
 

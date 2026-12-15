@@ -34,14 +34,20 @@ impl Plugin for DebugHudPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(FrameTimeDiagnosticsPlugin::default())
             .init_resource::<DebugHudState>()
-            .add_systems(Startup, spawn_debug_hud)
+            .add_systems(OnEnter(crate::Screen::Playing), spawn_debug_hud)
             .add_systems(
                 Update,
                 (toggle_hud, scroll_panel)
                     .chain()
+                    .in_set(crate::Gameplay)
                     .before(follow_player_camera),
             )
-            .add_systems(PostUpdate, update_readouts.before(UiSystems::Content));
+            .add_systems(
+                PostUpdate,
+                update_readouts
+                    .in_set(crate::Gameplay)
+                    .before(UiSystems::Content),
+            );
     }
 }
 
