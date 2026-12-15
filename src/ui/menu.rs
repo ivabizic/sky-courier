@@ -1,12 +1,19 @@
 use bevy::{
     picking::hover::Hovered,
+    post_process::dof::{DepthOfField, DepthOfFieldMode},
     prelude::*,
+    state::state::FreelyMutableState,
     text::FontSize,
     ui::Pressed,
     ui_widgets::{Activate, Button, observe},
+    window::CursorOptions,
 };
 
-use crate::Screen;
+use super::{
+    GameHud,
+    camera::{DebugCameraState, FollowCamera, lock_cursor, unlock_cursor},
+};
+use crate::{PlayState, Screen};
 
 pub struct MenuPlugin;
 
@@ -14,6 +21,9 @@ impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(Screen::MainMenu), show_menu)
             .add_systems(OnEnter(Screen::Settings), show_menu)
+            .add_systems(OnEnter(PlayState::Paused), pause)
+            .add_systems(OnExit(PlayState::Paused), unpause)
+            .add_systems(Update, toggle_pause.run_if(in_state(Screen::Playing)))
             .add_systems(Update, style_buttons);
     }
 }
@@ -21,21 +31,94 @@ impl Plugin for MenuPlugin {
 const INK: Color = Color::srgb(0.06, 0.18, 0.29);
 const GOLD: Color = Color::srgb(1.0, 0.76, 0.29);
 
+fn menu_layout() -> Node {
+    Node {
+        width: percent(100),
+        height: percent(100),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        row_gap: px(14),
+        ..default()
+    }
+}
+
+fn toggle_pause(
+    keys: Res<ButtonInput<KeyCode>>,
+    state: Res<State<PlayState>>,
+    mut next: ResMut<NextState<PlayState>>,
+) {
+    if keys.just_pressed(KeyCode::Escape) {
+        next.set(match state.get() {
+            PlayState::Running => PlayState::Paused,
+            PlayState::Paused => PlayState::Running,
+        });
+    }
+}
+
+fn pause(
+    mut commands: Commands,
+    mut time: ResMut<Time<Virtual>>,
+    camera: Single<Entity, With<FollowCamera>>,
+    mut cursor: Single<&mut CursorOptions>,
+    mut hud: Query<&mut Visibility, With<GameHud>>,
+) {
+    time.pause();
+    unlock_cursor(&mut cursor);
+    for mut visibility in &mut hud {
+        *visibility = Visibility::Hidden;
+    }
+    // Focus closer than the near plane so the entire city is out of focus.
+    commands.entity(*camera).insert(DepthOfField {
+        mode: DepthOfFieldMode::Gaussian,
+        focal_distance: 0.05,
+        aperture_f_stops: 1.0,
+        max_circle_of_confusion_diameter: 18.0,
+        ..default()
+    });
+    commands.spawn((
+        DespawnOnExit(PlayState::Paused),
+        GlobalZIndex(20),
+        Node {
+            position_type: PositionType::Absolute,
+            ..menu_layout()
+        },
+        BackgroundColor(INK.with_alpha(0.35)),
+        children![
+            button("Continue", PlayState::Running, GOLD),
+            button("Main Menu", Screen::MainMenu, Color::WHITE),
+        ],
+    ));
+}
+
+fn unpause(
+    mut commands: Commands,
+    mut time: ResMut<Time<Virtual>>,
+    cameras: Query<Entity, With<FollowCamera>>,
+    mut hud: Query<&mut Visibility, With<GameHud>>,
+    mut cursor: Single<&mut CursorOptions>,
+    debug: Res<DebugCameraState>,
+    screen: Res<State<Screen>>,
+) {
+    time.unpause();
+    for camera in &cameras {
+        commands.entity(camera).remove::<DepthOfField>();
+    }
+    for mut visibility in &mut hud {
+        *visibility = Visibility::Inherited;
+    }
+    if debug.enabled && *screen.get() == Screen::Playing {
+        lock_cursor(&mut cursor);
+    }
+}
+
 fn show_menu(mut commands: Commands, screen: Res<State<Screen>>) {
     let current = *screen.get();
     commands.spawn((Camera2d, DespawnOnExit(current)));
     commands
         .spawn((
             DespawnOnExit(current),
-            Node {
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(14),
-                ..default()
-            },
+            menu_layout(),
             BackgroundGradient(vec![
                 LinearGradient::to_bottom(vec![
                     ColorStop::auto(Color::srgb(0.28, 0.66, 0.88)),
@@ -71,7 +154,11 @@ fn show_menu(mut commands: Commands, screen: Res<State<Screen>>) {
 #[derive(Component)]
 struct MenuButton(Color);
 
-fn button(label: &'static str, destination: Screen, color: Color) -> impl Bundle {
+fn button<S: FreelyMutableState + Copy>(
+    label: &'static str,
+    destination: S,
+    color: Color,
+) -> impl Bundle {
     (
         Button,
         MenuButton(color),
@@ -94,7 +181,7 @@ fn button(label: &'static str, destination: Screen, color: Color) -> impl Bundle
             },
             TextColor(INK),
         )],
-        observe(move |_: On<Activate>, mut next: ResMut<NextState<Screen>>| next.set(destination)),
+        observe(move |_: On<Activate>, mut next: ResMut<NextState<S>>| next.set(destination)),
     )
 }
 
