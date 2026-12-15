@@ -23,6 +23,10 @@ impl Plugin for CameraPlugin {
         app.add_systems(OnEnter(crate::Screen::Playing), setup_camera)
             .init_resource::<DebugCameraState>()
             .add_systems(
+                OnExit(crate::Screen::Playing),
+                |mut state: ResMut<DebugCameraState>| *state = default(),
+            )
+            .add_systems(
                 Update,
                 (toggle_debug_camera, follow_player_camera, move_debug_camera)
                     .chain()
@@ -62,13 +66,14 @@ pub struct FollowCamera;
 
 fn setup_camera(mut commands: Commands) {
     commands.spawn((
+        DespawnOnExit(crate::Screen::Playing),
         Camera3d::default(),
         Transform::from_xyz(0.0, 5.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
         FollowCamera,
     ));
 }
 
-// F3 switches modes. Escape leaves debug mode.
+// F3 switches camera modes.
 pub(crate) fn toggle_debug_camera(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<DebugCameraState>,
@@ -86,11 +91,6 @@ pub(crate) fn toggle_debug_camera(
         } else {
             unlock_cursor(&mut cursor_options);
         }
-    }
-
-    if state.enabled && keys.just_pressed(KeyCode::Escape) {
-        state.enabled = false;
-        unlock_cursor(&mut cursor_options);
     }
 }
 
@@ -219,12 +219,12 @@ fn move_debug_camera(
     camera.translation += direction.normalize_or_zero() * speed * time.delta_secs();
 }
 
-fn lock_cursor(cursor_options: &mut CursorOptions) {
+pub(super) fn lock_cursor(cursor_options: &mut CursorOptions) {
     cursor_options.visible = false;
     cursor_options.grab_mode = CursorGrabMode::Locked;
 }
 
-fn unlock_cursor(cursor_options: &mut CursorOptions) {
+pub(super) fn unlock_cursor(cursor_options: &mut CursorOptions) {
     cursor_options.visible = true;
     cursor_options.grab_mode = CursorGrabMode::None;
 }

@@ -35,6 +35,8 @@ struct CargoConditionText;
 
 fn spawn_coin_hud(mut commands: Commands, stats: Res<PlayerStats>) {
     commands.spawn((
+        super::GameHud,
+        DespawnOnExit(crate::Screen::Playing),
         Node {
             position_type: PositionType::Absolute,
             top: px(16),

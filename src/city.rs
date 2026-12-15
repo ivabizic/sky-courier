@@ -19,6 +19,7 @@ impl Plugin for CityPlugin {
             .add_message::<OrderAccepted>()
             .add_message::<DeliveryCompleted>()
             .add_message::<DeliveryFailed>()
+            .add_systems(OnExit(crate::Screen::Playing), reset_orders)
             .init_resource::<OpenOrders>()
             .init_resource::<ActiveOrder>()
             .init_resource::<PlayerStats>()
@@ -35,6 +36,14 @@ impl Plugin for CityPlugin {
                     .in_set(crate::Gameplay),
             );
     }
+}
+
+fn reset_orders(mut commands: Commands, mut timer: ResMut<OrderTimer>) {
+    commands.insert_resource(OpenOrders::default());
+    commands.insert_resource(ActiveOrder::default());
+    commands.insert_resource(PlayerStats::default());
+    commands.insert_resource(SimpleRng(12345));
+    timer.0.reset();
 }
 
 #[derive(Resource)]
@@ -79,6 +88,7 @@ fn spawn_debug_scene(
     ));
      */
     commands.spawn((
+        DespawnOnExit(crate::Screen::Playing),
         DirectionalLight {
             shadow_maps_enabled: true,
             ..default()
@@ -86,6 +96,7 @@ fn spawn_debug_scene(
         Transform::from_xyz(10.0, 20.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
+        DespawnOnExit(crate::Screen::Playing),
         Mesh3d(meshes.add(Cuboid::new(MAP_SIZE, 1.0, MAP_SIZE))),
         MeshMaterial3d(materials.add(Color::srgb(0.3, 0.7, 0.4))),
         Transform::from_xyz(0.0, -0.5, 0.0),
@@ -134,6 +145,7 @@ fn spawn_city(
         let Vec2 { x, y: z } = position;
 
         commands.spawn((
+            DespawnOnExit(crate::Screen::Playing),
             Name::new(format!("House_{i}")),
             HouseCollider {
                 half_size: house.half_size,
@@ -145,6 +157,7 @@ fn spawn_city(
 
         let spot = commands
             .spawn((
+                DespawnOnExit(crate::Screen::Playing),
                 Name::new(format!("LandingSpot_{i}")),
                 LandingSpot { id: i as u32 },
                 Mesh3d(spot_mesh.clone()),
@@ -154,6 +167,7 @@ fn spawn_city(
             .id();
 
         commands.spawn((
+            DespawnOnExit(crate::Screen::Playing),
             Name::new(name),
             Villager {
                 name: name.to_string(),

@@ -41,14 +41,18 @@ enum HudField {
 fn setup_hud(mut commands: Commands) {
     //oben mittig: auftrag & zeit
     commands
-        .spawn(Node {
-            width: percent(100),
-            height: percent(100),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::FlexStart,
-            padding: UiRect::all(px(12)),
-            ..default()
-        })
+        .spawn((
+            super::GameHud,
+            DespawnOnExit(crate::Screen::Playing),
+            Node {
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexStart,
+                padding: UiRect::all(px(12)),
+                ..default()
+            },
+        ))
         .with_children(|root| {
             root.spawn(Node {
                 flex_direction: FlexDirection::Column,
