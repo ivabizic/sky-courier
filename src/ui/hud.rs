@@ -53,21 +53,26 @@ fn setup_hud(mut commands: Commands) {
             ..default()
         })
         .with_children(|root| {
-            root.spawn((Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::FlexStart,
-                row_gap: px(4),
-                padding: UiRect::axes(px(14), px(10)),
-                border_radius: BorderRadius::all(px(12)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.1, 0.1, 0.12, 0.78)),
+            root.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexStart,
+                    row_gap: px(4),
+                    padding: UiRect::axes(px(14), px(10)),
+                    border_radius: BorderRadius::all(px(12)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.1, 0.1, 0.12, 0.78)),
             ))
             .with_children(|panel| {
                 panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
                 panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
                 panel.spawn(hud_text(HudField::Cargo, 17.0, Color::WHITE));
-                panel.spawn(hud_text(HudField::CancelHint, 14.0, Color::srgba(1.0, 1.0, 1.0, 0.7)));
+                panel.spawn(hud_text(
+                    HudField::CancelHint,
+                    14.0,
+                    Color::srgba(1.0, 1.0, 1.0, 0.7),
+                ));
             });
         });
 
@@ -84,7 +89,6 @@ fn setup_hud(mut commands: Commands) {
         .with_children(|root| {
             root.spawn(hud_text(HudField::Time, 22.0, Color::WHITE));
         });
-            
 }
 
 fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut TextColor)>) {
@@ -117,7 +121,7 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut T
                     color.0 = Color::WHITE;
                     String::new()
                 }
-            }
+            },
             HudField::CancelHint => {
                 if data.target.is_some() {
                     "[X] Auftrag abbrechen".to_string()
