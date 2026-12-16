@@ -1,7 +1,7 @@
 use bevy::{asset::uuid::Uuid, prelude::*};
 
 use crate::{
-    flight::{broom::HORIZONTAL_SPEED, wind::spawn_wind_zones},
+    flight::{broom::HORIZONTAL_SPEED, cargo::Cargo, wind::spawn_wind_zones},
     player::{LandedOn, Player},
     shared::*,
 };
@@ -241,7 +241,7 @@ pub(crate) fn accept_order(
 pub(crate) fn check_delivery(
     time: Res<Time>,
     mut active: ResMut<ActiveOrder>,
-    player: Query<&LandedOn, With<Player>>,
+    player: Query<(&LandedOn, Option<&Cargo>), With<Player>>,
     mut completed: MessageWriter<DeliveryCompleted>,
     mut failed: MessageWriter<DeliveryFailed>,
     mut stats: ResMut<PlayerStats>,
@@ -266,22 +266,25 @@ pub(crate) fn check_delivery(
         return;
     }
 
-    let Ok(landing) = player.single() else {
+    let Ok((landing, cargo)) = player.single() else {
         return;
     };
 
     if landing.0 == Some(destination) {
+        let condition = cargo.map_or(1.0, Cargo::condition);
+        let reward = (DELIVERY_REWARD as f32 * condition).round() as u32;
         active.order = None;
         active.time_left = 0.0;
 
-        completed.write(DeliveryCompleted {
-            reward: DELIVERY_REWARD,
-        });
+        completed.write(DeliveryCompleted { reward });
 
         stats.completed_deliveries += 1;
-        stats.money += DELIVERY_REWARD;
+        stats.money += reward;
 
-        info!("Lieferung erfolgreich! +{DELIVERY_REWARD} Münzen");
+        info!(
+            "Lieferung erfolgreich! +{reward} Münzen (Frachtzustand {:.0} %)",
+            condition * 100.0
+        );
     }
 }
 
