@@ -38,6 +38,7 @@ enum HudField {
     Target,
     Time,
     Cargo,
+    CancelHint,
 }
 
 fn setup_hud(mut commands: Commands) {
@@ -62,6 +63,7 @@ fn setup_hud(mut commands: Commands) {
                 panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
                 panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
                 panel.spawn(hud_text(HudField::Cargo, 17.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::CancelHint, 14.0, Color::srgba(1.0, 1.0, 1.0, 0.7)));
             });
         });
 }
@@ -94,6 +96,13 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut T
                 }
                 None => {
                     color.0 = Color::WHITE;
+                    String::new()
+                }
+            }
+            HudField::CancelHint => {
+                if data.target.is_some() {
+                    "[X] Auftrag abbrechen".to_string()
+                } else {
                     String::new()
                 }
             }
