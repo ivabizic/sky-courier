@@ -27,7 +27,7 @@ impl Default for HudData {
             target: Some("None".to_string()),
             time_left: 0.0,
             time_total: 0.0,
-            cargo_weight: Some(0.0),
+            cargo_weight: None,
             cargo_fragile: false,
         }
     }
@@ -86,7 +86,7 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut T
             HudField::Cargo => match data.cargo_weight {
                 Some(w) if data.cargo_fragile => {
                     color.0 = Color::srgb(1.0, 0.75, 0.25);
-                    format!("Fracht: {w:.1} kg (Zerbrechlich")
+                    format!("Fracht: {w:.1} kg (Zerbrechlich)")
                 }
                 Some(w) => {
                     color.0 = Color::WHITE;
