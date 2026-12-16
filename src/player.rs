@@ -19,14 +19,16 @@ pub(crate) struct LandedOn(pub(crate) Option<Entity>);
 
 pub(crate) fn spawn_player(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    asset_server: Res<AssetServer>,
 ) {
     commands.spawn((
         Name::new("Player"),
         Player,
-        Mesh3d(meshes.add(Cuboid::from_size(Vec3::splat(PLAYER_HALF_SIZE * 2.0)))),
-        MeshMaterial3d(materials.add(Color::srgb(0.8, 0.2, 0.2))),
+        WorldAssetRoot(
+            asset_server.load(
+                GltfAssetLabel::Scene(0).from_asset("models/Wi.glb") 
+            )
+        ),
         Transform::from_xyz(0.0, PLAYER_HALF_SIZE, 0.0),
     ));
 }
