@@ -42,7 +42,36 @@ enum HudField {
 }
 
 fn setup_hud(mut commands: Commands) {
-    //oben mittig: auftrag & zeit
+    //oben links: Ziel, Gewicht & Abbruchhinweis
+    commands
+        .spawn(Node {
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::FlexStart,
+            align_items: AlignItems::FlexStart,
+            padding: UiRect::all(px(12)),
+            ..default()
+        })
+        .with_children(|root| {
+            root.spawn((Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: px(4),
+                padding: UiRect::axes(px(14), px(10)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.1, 0.1, 0.12, 0.78)),
+            ))
+            .with_children(|panel| {
+                panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::Cargo, 17.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::CancelHint, 14.0, Color::srgba(1.0, 1.0, 1.0, 0.7)));
+            });
+        });
+
+    //oben mitte: Zeit
     commands
         .spawn(Node {
             width: percent(100),
@@ -53,19 +82,9 @@ fn setup_hud(mut commands: Commands) {
             ..default()
         })
         .with_children(|root| {
-            root.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                padding: UiRect::all(px(8)),
-                ..default()
-            })
-            .with_children(|panel| {
-                panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
-                panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
-                panel.spawn(hud_text(HudField::Cargo, 17.0, Color::WHITE));
-                panel.spawn(hud_text(HudField::CancelHint, 14.0, Color::srgba(1.0, 1.0, 1.0, 0.7)));
-            });
+            root.spawn(hud_text(HudField::Time, 22.0, Color::WHITE));
         });
+            
 }
 
 fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut TextColor)>) {
