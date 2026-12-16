@@ -17,6 +17,8 @@ struct HudData {
     target: Option<String>,
     time_left: f32,
     time_total: f32,
+    cargo_weight: Option<f32>,
+    cargo_fragile: bool,
 }
 
 impl Default for HudData {
@@ -25,6 +27,8 @@ impl Default for HudData {
             target: Some("None".to_string()),
             time_left: 0.0,
             time_total: 0.0,
+            cargo_weight: Some(0.0),
+            cargo_fragile: false,
         }
     }
 }
@@ -33,6 +37,7 @@ impl Default for HudData {
 enum HudField {
     Target,
     Time,
+    Cargo,
 }
 
 fn setup_hud(mut commands: Commands) {
@@ -56,6 +61,7 @@ fn setup_hud(mut commands: Commands) {
             .with_children(|panel| {
                 panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
                 panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::Cargo, 17.0, Color::WHITE));
             });
         });
 }
@@ -74,6 +80,20 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut T
                 if data.target.is_some() {
                     format!("Zeit: {:.0} s", data.time_left)
                 } else {
+                    String::new()
+                }
+            }
+            HudField::Cargo => match data.cargo_weight {
+                Some(w) if data.cargo_fragile => {
+                    color.0 = Color::srgb(1.0, 0.75, 0.25);
+                    format!("Fracht: {w:.1} kg (Zerbrechlich")
+                }
+                Some(w) => {
+                    color.0 = Color::WHITE;
+                    format!("Fracht: {w:.1} kg")
+                }
+                None => {
+                    color.0 = Color::WHITE;
                     String::new()
                 }
             }
@@ -97,10 +117,14 @@ fn sync_hud(active: Res<ActiveOrder>, villagers: Query<&Villager>, mut data: Res
                 .iter()
                 .find(|v| v.home == order.to)
                 .map(|v| v.name.clone());
+            data.cargo_weight = Some(order.weight);
+            data.cargo_fragile = order.fragile;
         }
         None => {
             data.time_total = 0.0;
             data.target = None;
+            data.cargo_weight = None;
+            data.cargo_fragile = false;
         }
     }
 }
