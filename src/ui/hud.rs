@@ -53,26 +53,20 @@ fn setup_hud(mut commands: Commands) {
             ..default()
         })
         .with_children(|root| {
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::FlexStart,
-                    row_gap: px(4),
-                    padding: UiRect::axes(px(14), px(10)),
-                    border_radius: BorderRadius::all(px(12)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.1, 0.1, 0.12, 0.78)),
+            root.spawn((Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: px(4),
+                padding: UiRect::axes(px(14), px(10)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.1, 0.1, 0.12, 0.78)),
             ))
             .with_children(|panel| {
                 panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
-                panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
                 panel.spawn(hud_text(HudField::Cargo, 17.0, Color::WHITE));
-                panel.spawn(hud_text(
-                    HudField::CancelHint,
-                    14.0,
-                    Color::srgba(1.0, 1.0, 1.0, 0.7),
-                ));
+                panel.spawn(hud_text(HudField::CancelHint, 14.0, Color::srgba(1.0, 1.0, 1.0, 0.7)));
             });
         });
 
@@ -89,24 +83,38 @@ fn setup_hud(mut commands: Commands) {
         .with_children(|root| {
             root.spawn(hud_text(HudField::Time, 22.0, Color::WHITE));
         });
+            
 }
 
-fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut TextColor)>) {
+fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut TextColor, &mut Node)>) {
     if !data.is_changed() {
         return;
     }
-    for (field, mut text, mut color) in &mut texts {
+    for (field, mut text, mut color, mut node) in &mut texts {
         text.0 = match field {
             HudField::Target => match &data.target {
-                Some(name) => format!("Ziel: {name}"),
-                None => "Kein Auftrag".to_string(),
-            },
+            Some(name) => format!("Ziel: {name}"),
+            None => "Kein Auftrag".to_string(),
+        },
             HudField::Time => {
-                if data.target.is_some() {
-                    format!("Zeit: {:.0} s", data.time_left)
+            if data.target.is_some() {
+                node.display = Display::Flex;
+                let secs = data.time_left.max(0.0);
+                color.0 = if data.time_left < data.time_total * 0.2 {
+                    Color::srgb(1.0, 0.2, 0.2)
                 } else {
-                    String::new()
+                    Color::WHITE
+                };
+                if secs < 10.0 {
+                    format!("Zeit: {secs:.1} s")
+                } else {
+                    format!("Zeit: {secs:.0} s")
                 }
+            } else {
+                node.display = Display::None;
+                color.0 = Color::WHITE;
+                String::new()
+            }
             }
             HudField::Cargo => match data.cargo_weight {
                 Some(w) if data.cargo_fragile => {
@@ -121,7 +129,7 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut T
                     color.0 = Color::WHITE;
                     String::new()
                 }
-            },
+            }
             HudField::CancelHint => {
                 if data.target.is_some() {
                     "[X] Auftrag abbrechen".to_string()
@@ -130,13 +138,6 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut T
                 }
             }
         };
-        if matches!(field, HudField::Time) {
-            color.0 = if data.time_left < data.time_total * 0.2 {
-                Color::srgb(1.0, 0.2, 0.2)
-            } else {
-                Color::WHITE
-            }
-        }
     }
 }
 
