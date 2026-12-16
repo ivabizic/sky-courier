@@ -4,7 +4,7 @@ pub struct BirdsPlugin;
 
 #[derive(Component)]
 struct Bird;
-const WORLD_LIMIT : f32=20.0;
+const WORLD_LIMIT : f32=110.0;
 
 impl Plugin for BirdsPlugin {
     fn build(&self, app: &mut App) {
@@ -46,13 +46,16 @@ fn move_birds(mut query: Query<(&mut Transform, &mut Velocity), With<Bird>>, tim
     for (mut transform, mut velocity) in query.iter_mut() {
         transform.translation += velocity.0 * time.delta_secs();
 
-    if transform.translation.x.abs() > WORLD_LIMIT {
-        velocity.0.x = -velocity.0.x; // Richtungswechsel in X
 
+    let x = transform.translation.x;
+    let z = transform.translation.z;
+    if(x > WORLD_LIMIT && velocity.0.x > 0.0 || x < -WORLD_LIMIT && velocity.0.x < -0.0) {
+        velocity.0.x = -velocity.0.x; // Richtungswechsel
+    }
+    if (z > WORLD_LIMIT && velocity.0.z > 0.0 || z < -WORLD_LIMIT && velocity.0.z < -0.0) {
+        velocity.0.z = -velocity.0.z; // Richtungswechsel
     }
 
-    if transform.translation.z.abs() > WORLD_LIMIT {
-        velocity.0.z = -velocity.0.z; // Richtungswechsel in Z
-    }
+    
 }
 }
