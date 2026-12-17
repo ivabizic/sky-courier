@@ -94,16 +94,16 @@ fn fly_broom(
     let forward = Vec3::new(camera_forward.x, 0.0, camera_forward.z).normalize_or_zero();
     let right = forward.cross(Vec3::Y);
     let mut direction = Vec3::ZERO;
-    if keys.pressed(KeyCode::KeyW) {
+    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
         direction += forward;
     }
-    if keys.pressed(KeyCode::KeyS) {
+    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) {
         direction -= forward;
     }
-    if keys.pressed(KeyCode::KeyA) {
+    if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
         direction -= right;
     }
-    if keys.pressed(KeyCode::KeyD) {
+    if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
         direction += right;
     }
 
