@@ -18,3 +18,4 @@ rustc-ice-*.txt
 
 # Local RustRover project settings
 /.idea/
+.DS_Store

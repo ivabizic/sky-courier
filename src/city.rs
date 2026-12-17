@@ -1,4 +1,6 @@
 use bevy::{asset::uuid::Uuid, prelude::*};
+use crate::shared::HouseCollider;
+
 
 use crate::{
     flight::{broom::HORIZONTAL_SPEED, cargo::Cargo, wind::spawn_wind_zones},
@@ -106,12 +108,13 @@ fn spawn_debug_scene(
 /// Häuser (Würfel), Landing Spots (gelbe Scheiben) und Villager (Kapseln).
 fn spawn_city(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let house = Cuboid::new(4.0, 3.0, 4.0);
-    let house_mesh = meshes.add(house);
-    let house_mat = materials.add(Color::srgb(0.9, 0.6, 0.4));
+   let house_scene = asset_server.load(
+        GltfAssetLabel::Scene(0).from_asset("models/Houses.glb")
+    );
     let spot_mesh = meshes.add(Cylinder::new(
         LandingSpot::RADIUS,
         LandingSpot::HALF_HEIGHT * 2.0,
@@ -143,6 +146,20 @@ fn spawn_city(
         };
         positions.push(position);
         let Vec2 { x, y: z } = position;
+     
+        let house_height = 6.15;
+        let house_half_size = Vec3::new(2.42, house_height / 1.5, 3.075);
+
+        commands.spawn((
+            WorldAssetRoot(house_scene.clone()), 
+            HouseCollider {                            
+                half_size: house_half_size,
+            },
+            Transform::from_xyz(x, 0.0, z),
+        ));
+
+
+        let house_height = 4.5; // Höhe GLB-Hauses (ggf. später anpassen, falls das Modell höher/niedriger ist)
 
         commands.spawn((
             DespawnOnExit(crate::Screen::Playing),
@@ -154,7 +171,7 @@ fn spawn_city(
             MeshMaterial3d(house_mat.clone()),
             Transform::from_xyz(x, house.half_size.y, z),
         ));
-
+      
         let spot = commands
             .spawn((
                 DespawnOnExit(crate::Screen::Playing),
@@ -162,7 +179,7 @@ fn spawn_city(
                 LandingSpot { id: i as u32 },
                 Mesh3d(spot_mesh.clone()),
                 MeshMaterial3d(spot_mat.clone()),
-                Transform::from_xyz(x, house.half_size.y * 2.0 + LandingSpot::HALF_HEIGHT, z),
+                Transform::from_xyz(x, house_height + LandingSpot::HALF_HEIGHT, z),
             ))
             .id();
 
