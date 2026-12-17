@@ -1,6 +1,10 @@
 use bevy::prelude::*;
 
-use crate::{city::DeliveryCompleted, player::Player, shared::OrderAccepted};
+use crate::{
+    city::{DeliveryCancelled, DeliveryCompleted},
+    player::Player,
+    shared::OrderAccepted,
+};
 
 const MANEUVER_DAMAGE_PER_SPEED_CHANGE: f32 = 0.28;
 const IMPACT_DAMAGE_PER_SPEED: f32 = 0.14;
@@ -70,10 +74,13 @@ pub(super) fn load_cargo(
 pub(super) fn unload_cargo(
     mut commands: Commands,
     mut completed: MessageReader<DeliveryCompleted>,
+    mut cancelled: MessageReader<DeliveryCancelled>,
     player: Single<Entity, With<Player>>,
 ) {
-    if !completed.is_empty() {
+    // Kiste entfernen, wenn geliefert ODER abgebrochen wurde
+    if !completed.is_empty() || !cancelled.is_empty() {
         completed.clear();
+        cancelled.clear();
         commands.entity(*player).remove::<Cargo>();
     }
 }
