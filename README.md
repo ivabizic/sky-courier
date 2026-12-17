@@ -21,11 +21,11 @@ cargo run --locked
 
 If the installed stable compiler is older than 1.97.1, run `rustup update stable`. If RustRover reports an invalid toolchain, check that `cargo --version` and `rustc --version` work in a terminal. For a standard rustup installation, the RustRover toolchain directory is `~/.cargo/bin`.
 
+Press **Esc** during a flight to pause. Press **Esc** again or select **Continue** to resume. **Main Menu** ends the run and resets your orders and balance.
+
 ## Reading the code
 
-Start with `src/main.rs`. It starts the Bevy app and registers the player,
-camera, and city plugins. The plugins set up the game world in Bevy's `Startup`
-schedule and run movement, camera controls, and order generation in `Update`.
+Start with `src/main.rs` and [the menu](src/ui/menu.rs). The game opens on the main menu. Selecting Start enters `Screen::Playing` and sets up the city, player, camera, and HUD. The `Gameplay` system set runs only while playing.
 
 ## Defining a wind zone
 
@@ -46,7 +46,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Run these checks locally before committing. There are currently zero tests, so `cargo test` verifies that the test target builds.
+Run these checks locally before committing.
 
 ## Dependencies and project files
 

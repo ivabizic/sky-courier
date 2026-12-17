@@ -34,14 +34,24 @@ impl Plugin for DebugHudPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(FrameTimeDiagnosticsPlugin::default())
             .init_resource::<DebugHudState>()
-            .add_systems(Startup, spawn_debug_hud)
+            .add_systems(
+                OnExit(crate::Screen::Playing),
+                |mut state: ResMut<DebugHudState>| *state = default(),
+            )
+            .add_systems(OnEnter(crate::Screen::Playing), spawn_debug_hud)
             .add_systems(
                 Update,
                 (toggle_hud, scroll_panel)
                     .chain()
+                    .in_set(crate::Gameplay)
                     .before(follow_player_camera),
             )
-            .add_systems(PostUpdate, update_readouts.before(UiSystems::Content));
+            .add_systems(
+                PostUpdate,
+                update_readouts
+                    .in_set(crate::Gameplay)
+                    .before(UiSystems::Content),
+            );
     }
 }
 
@@ -70,6 +80,8 @@ enum Readout {
 fn spawn_debug_hud(mut commands: Commands) {
     commands
         .spawn((
+            super::GameHud,
+            DespawnOnExit(crate::Screen::Playing),
             Name::new("Debug HUD"),
             Node {
                 position_type: PositionType::Absolute,
@@ -224,6 +236,9 @@ fn update_readouts(
     mut orders: OrderData,
     mut readouts: Query<(&Readout, &mut Text)>,
 ) {
+    if orders.stats.is_changed() && orders.stats.completed_deliveries == 0 {
+        *orders.last_reward = None;
+    }
     if let Some(delivery) = orders.deliveries.read().last() {
         *orders.last_reward = Some(delivery.reward);
     }

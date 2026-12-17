@@ -6,7 +6,7 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_player);
+        app.add_systems(OnEnter(crate::Screen::Playing), spawn_player);
     }
 }
 
@@ -22,6 +22,7 @@ pub(crate) fn spawn_player(
     asset_server: Res<AssetServer>,
 ) {
     commands.spawn((
+        DespawnOnExit(crate::Screen::Playing),
         Name::new("Player"),
         Player,
         WorldAssetRoot(

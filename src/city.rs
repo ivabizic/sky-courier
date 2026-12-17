@@ -21,17 +21,31 @@ impl Plugin for CityPlugin {
             .add_message::<OrderAccepted>()
             .add_message::<DeliveryCompleted>()
             .add_message::<DeliveryFailed>()
+            .add_systems(OnExit(crate::Screen::Playing), reset_orders)
             .init_resource::<OpenOrders>()
             .init_resource::<ActiveOrder>()
             .init_resource::<PlayerStats>()
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
-            .add_systems(Startup, (spawn_debug_scene, spawn_city, spawn_wind_zones))
+            .add_systems(
+                OnEnter(crate::Screen::Playing),
+                (spawn_debug_scene, spawn_city, spawn_wind_zones),
+            )
             .add_systems(
                 Update,
-                (create_orders, collect_orders, accept_order, check_delivery).chain(),
+                (create_orders, collect_orders, accept_order, check_delivery)
+                    .chain()
+                    .in_set(crate::Gameplay),
             );
     }
+}
+
+fn reset_orders(mut commands: Commands, mut timer: ResMut<OrderTimer>) {
+    commands.insert_resource(OpenOrders::default());
+    commands.insert_resource(ActiveOrder::default());
+    commands.insert_resource(PlayerStats::default());
+    commands.insert_resource(SimpleRng(12345));
+    timer.0.reset();
 }
 
 #[derive(Resource)]
@@ -76,6 +90,7 @@ fn spawn_debug_scene(
     ));
      */
     commands.spawn((
+        DespawnOnExit(crate::Screen::Playing),
         DirectionalLight {
             shadow_maps_enabled: true,
             ..default()
@@ -83,6 +98,7 @@ fn spawn_debug_scene(
         Transform::from_xyz(10.0, 20.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
+        DespawnOnExit(crate::Screen::Playing),
         Mesh3d(meshes.add(Cuboid::new(MAP_SIZE, 1.0, MAP_SIZE))),
         MeshMaterial3d(materials.add(Color::srgb(0.3, 0.7, 0.4))),
         Transform::from_xyz(0.0, -0.5, 0.0),
@@ -130,33 +146,45 @@ fn spawn_city(
         };
         positions.push(position);
         let Vec2 { x, y: z } = position;
-
      
-let house_height = 6.15;
-let house_half_size = Vec3::new(2.42, house_height / 1.5, 3.075);
+        let house_height = 6.15;
+        let house_half_size = Vec3::new(2.42, house_height / 1.5, 3.075);
 
-commands.spawn((
-    WorldAssetRoot(house_scene.clone()), 
-    HouseCollider {                            
-        half_size: house_half_size,
-    },
-    Transform::from_xyz(x, 0.0, z),
-));
+        commands.spawn((
+            WorldAssetRoot(house_scene.clone()), 
+            HouseCollider {                            
+                half_size: house_half_size,
+            },
+            Transform::from_xyz(x, 0.0, z),
+        ));
 
 
         let house_height = 4.5; // Höhe GLB-Hauses (ggf. später anpassen, falls das Modell höher/niedriger ist)
 
-let spot = commands
-    .spawn((
-        Name::new(format!("LandingSpot_{i}")),
-        LandingSpot { id: i as u32 },
-        Mesh3d(spot_mesh.clone()),
-        MeshMaterial3d(spot_mat.clone()),
-        Transform::from_xyz(x, house_height + LandingSpot::HALF_HEIGHT, z),
-    ))
-    .id();
+        commands.spawn((
+            DespawnOnExit(crate::Screen::Playing),
+            Name::new(format!("House_{i}")),
+            HouseCollider {
+                half_size: house.half_size,
+            },
+            Mesh3d(house_mesh.clone()),
+            MeshMaterial3d(house_mat.clone()),
+            Transform::from_xyz(x, house.half_size.y, z),
+        ));
+      
+        let spot = commands
+            .spawn((
+                DespawnOnExit(crate::Screen::Playing),
+                Name::new(format!("LandingSpot_{i}")),
+                LandingSpot { id: i as u32 },
+                Mesh3d(spot_mesh.clone()),
+                MeshMaterial3d(spot_mat.clone()),
+                Transform::from_xyz(x, house_height + LandingSpot::HALF_HEIGHT, z),
+            ))
+            .id();
 
         commands.spawn((
+            DespawnOnExit(crate::Screen::Playing),
             Name::new(name),
             Villager {
                 name: name.to_string(),
