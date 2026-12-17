@@ -18,7 +18,6 @@ struct HudData {
     time_left: f32,
     time_total: f32,
     cargo_weight: Option<f32>,
-    cargo_fragile: bool,
 }
 
 impl Default for HudData {
@@ -28,7 +27,6 @@ impl Default for HudData {
             time_left: 0.0,
             time_total: 0.0,
             cargo_weight: None,
-            cargo_fragile: false,
         }
     }
 }
@@ -117,10 +115,6 @@ fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut T
             }
             }
             HudField::Cargo => match data.cargo_weight {
-                Some(w) if data.cargo_fragile => {
-                    color.0 = Color::srgb(1.0, 0.75, 0.25);
-                    format!("Fracht: {w:.1} kg (Zerbrechlich)")
-                }
                 Some(w) => {
                     color.0 = Color::WHITE;
                     format!("Fracht: {w:.1} kg")
@@ -151,13 +145,11 @@ fn sync_hud(active: Res<ActiveOrder>, villagers: Query<&Villager>, mut data: Res
                 .find(|v| v.home == order.to)
                 .map(|v| v.name.clone());
             data.cargo_weight = Some(order.weight);
-            data.cargo_fragile = order.fragile;
         }
         None => {
             data.time_total = 0.0;
             data.target = None;
             data.cargo_weight = None;
-            data.cargo_fragile = false;
         }
     }
 }
