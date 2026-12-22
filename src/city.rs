@@ -1,6 +1,9 @@
-use bevy::{asset::uuid::Uuid, prelude::*};
 use crate::shared::HouseCollider;
-
+use bevy::{
+    asset::{RenderAssetUsages, uuid::Uuid},
+    mesh::{PrimitiveTopology, VertexAttributeValues},
+    prelude::*,
+};
 
 use crate::{
     flight::{broom::HORIZONTAL_SPEED, cargo::Cargo, wind::spawn_wind_zones},
@@ -33,9 +36,7 @@ impl Plugin for CityPlugin {
             )
             .add_systems(
                 Update,
-                (create_orders, collect_orders, accept_order, check_delivery)
-                    .chain()
-                    .in_set(crate::Gameplay),
+
             );
     }
 }
@@ -77,18 +78,31 @@ impl SimpleRng {
     }
 }
 
-/// Kamera, Licht und Boden. Die Kamera gehört später der Kamera-Person.
+#[derive(Component)]
+struct GrassField {
+    base_positions: Vec<[f32; 3]>,
+    tip_weights: Vec<f32>, // 0.0 = Wurzel (fest), 1.0 = Spitze (beweglich)
+}
+
+/// Berechnet die Geländehöhe an (x, z).
+/// Außerhalb der Stadtmitte entstehen sanfte Low-Poly-Hügel,
+/// während der Bereich der Häuser nahe y = 0.0 bleibt, damit nichts schwebt.
+fn terrain_height(x: f32, z: f32) -> f32 {
+    let dist_from_center = Vec2::new(x, z).length();
+    // Sanfter Übergang: Innen (wo Häuser stehen) flach bei 0.0, nach außen hin hügelig
+    let edge_factor = ((dist_from_center - 35.0) / 55.0).clamp(0.0, 1.0);
+
+    let wave1 = (x * 0.06).sin() * (z * 0.06).cos() * 1.2;
+    let wave2 = ((x + z) * 0.13).sin() * 0.4;
+    (wave1 + wave2) * edge_factor
+}
+
+/// Kamera, Licht, Low-Poly-Boden und wehendes Gras.
 fn spawn_debug_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    /*
-    commands.spawn((
-        Camera3d::default(),
-        Transform::from_xyz(0.0, 25.0, 30.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-     */
     commands.spawn((
         DespawnOnExit(crate::Screen::Playing),
         DirectionalLight {
@@ -97,12 +111,134 @@ fn spawn_debug_scene(
         },
         Transform::from_xyz(10.0, 20.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
+
+    // 1. Unterteiltes Plane-Mesh als Low-Poly-Terrain
+    let subdivisions = 80; // Feineres Raster -> deutlich dichtere Grasverteilung
+    let mut terrain_mesh = Mesh::from(
+        Plane3d::default()
+            .mesh()
+            .size(MAP_SIZE, MAP_SIZE)
+            .subdivisions(subdivisions),
+    );
+
+    let mut grass_positions = Vec::new();
+    let mut rng = SimpleRng(98765);
+
+    if let Some(VertexAttributeValues::Float32x3(positions)) =
+        terrain_mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for pos in positions.iter_mut() {
+            let h = terrain_height(pos[0], pos[2]);
+            pos[1] = h;
+
+            // 95 % Abdeckung und 4 Büschel pro Rasterpunkt für einen dichten Grasteppich
+            if rng.next_range(100) < 85 {
+                for _ in 0..2 {
+                    let offset_x = rng.next_coordinate(2.0);
+                    let offset_z = rng.next_coordinate(2.0);
+                    let gx = (pos[0] + offset_x).clamp(-MAP_SIZE * 0.49, MAP_SIZE * 0.49);
+                    let gz = (pos[2] + offset_z).clamp(-MAP_SIZE * 0.49, MAP_SIZE * 0.49);
+                    grass_positions.push(Vec3::new(gx, terrain_height(gx, gz), gz));
+                }
+            }
+        }
+    }
+
+    // Echter Low-Poly-Look durch getrennte Dreiecks-Normalen
+    terrain_mesh.duplicate_vertices();
+    terrain_mesh.compute_flat_normals();
+
     commands.spawn((
-        DespawnOnExit(crate::Screen::Playing),
-        Mesh3d(meshes.add(Cuboid::new(MAP_SIZE, 1.0, MAP_SIZE))),
-        MeshMaterial3d(materials.add(Color::srgb(0.3, 0.7, 0.4))),
-        Transform::from_xyz(0.0, -0.5, 0.0),
+        Name::new("LowPolyTerrain"),
+        Mesh3d(meshes.add(terrain_mesh)),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgb(0.3, 0.7, 0.4),
+            perceptual_roughness: 0.9,
+            ..default()
+        })),
+        Transform::IDENTITY,
     ));
+
+    // 2. Low-Poly-Gras als ein gemeinsames Mesh spawnen
+    let (grass_mesh, grass_field) = build_low_poly_grass_mesh(&grass_positions);
+    commands.spawn((
+
+    ));
+}
+
+/// Baut aus allen Graspositionen ein einzelnes, performantes Low-Poly-Mesh.
+fn build_low_poly_grass_mesh(positions: &[Vec3]) -> (Mesh, GrassField) {
+    let mut vertices = Vec::with_capacity(positions.len() * 27);
+    let mut tip_weights = Vec::with_capacity(positions.len() * 27);
+
+    for (i, &base) in positions.iter().enumerate() {
+        for blade in 0..3 {
+            let angle = (blade as f32) * 2.1 + (i as f32) * 0.37;
+            let ox = angle.cos() * 0.18;
+            let oz = angle.sin() * 0.18;
+
+            let h = 0.45 + ((i + blade) % 5) as f32 * 0.1;
+            let w = 0.11; // Breiter als vorher (0.06) -> füllt die Fläche deutlich dichter
+
+            let ground_y = base.y + 0.005;
+
+            let p0 = [base.x + ox - w, ground_y, base.z + oz - w];
+            let p1 = [base.x + ox + w, ground_y, base.z + oz - w];
+            let p2 = [base.x + ox, ground_y, base.z + oz + w];
+            let tip = [base.x + ox, ground_y + h, base.z + oz];
+
+            // 3 Dreiecke direkt ohne Indices hinzufügen -> compute_flat_normals() funktioniert sofort
+            vertices.extend_from_slice(&[p0, p1, tip, p1, p2, tip, p2, p0, tip]);
+            tip_weights.extend_from_slice(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+        }
+    }
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vertices.clone());
+    mesh.compute_flat_normals();
+
+    (
+        mesh,
+        GrassField {
+            base_positions: vertices,
+            tip_weights,
+        },
+    )
+}
+
+/// Bewegt das Gras sanft im Wind, ohne andere Systeme zu beeinflussen.
+fn animate_grass(
+    time: Res<Time>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    query: Query<(&Mesh3d, &GrassField)>,
+) {
+    let t = time.elapsed_secs();
+
+    for (mesh_handle, grass) in &query {
+        let Some(mut mesh) = meshes.get_mut(&mesh_handle.0) else {
+            continue;
+        };
+        let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+        else {
+            continue;
+        };
+
+        for ((pos, orig), &weight) in positions
+            .iter_mut()
+            .zip(grass.base_positions.iter())
+            .zip(grass.tip_weights.iter())
+        {
+            if weight > 0.0 {
+                // Windwelle wandert über x und z, bewegt die Spitze nach links/rechts (x)
+                let gust = (t * 2.5 + orig[0] * 0.2 + orig[2] * 0.15).sin();
+                pos[0] = orig[0] + gust * 0.18 * weight;
+            }
+        }
+    }
 }
 
 /// Häuser (Würfel), Landing Spots (gelbe Scheiben) und Villager (Kapseln).
@@ -112,9 +248,7 @@ fn spawn_city(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-   let house_scene = asset_server.load(
-        GltfAssetLabel::Scene(0).from_asset("models/Houses.glb")
-    );
+    let house_scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/Houses.glb"));
     let spot_mesh = meshes.add(Cylinder::new(
         LandingSpot::RADIUS,
         LandingSpot::HALF_HEIGHT * 2.0,
@@ -146,42 +280,25 @@ fn spawn_city(
         };
         positions.push(position);
         let Vec2 { x, y: z } = position;
-     
-        let house_height = 6.15;
-        let house_half_size = Vec3::new(2.42, house_height / 1.5, 3.075);
+
 
         commands.spawn((
-            WorldAssetRoot(house_scene.clone()), 
-            HouseCollider {                            
+            WorldAssetRoot(house_scene.clone()),
+            HouseCollider {
                 half_size: house_half_size,
             },
-            Transform::from_xyz(x, 0.0, z),
+            Transform::from_xyz(x, terrain_height(x, z), z),
         ));
-
 
         let house_height = 4.5; // Höhe GLB-Hauses (ggf. später anpassen, falls das Modell höher/niedriger ist)
 
-        commands.spawn((
-            DespawnOnExit(crate::Screen::Playing),
-            Name::new(format!("House_{i}")),
-            HouseCollider {
-                half_size: house.half_size,
-            },
-            Mesh3d(house_mesh.clone()),
-            MeshMaterial3d(house_mat.clone()),
-            Transform::from_xyz(x, house.half_size.y, z),
-        ));
-      
-        let spot = commands
-            .spawn((
-                DespawnOnExit(crate::Screen::Playing),
+
                 Name::new(format!("LandingSpot_{i}")),
                 LandingSpot { id: i as u32 },
                 Mesh3d(spot_mesh.clone()),
                 MeshMaterial3d(spot_mat.clone()),
-                Transform::from_xyz(x, house_height + LandingSpot::HALF_HEIGHT, z),
-            ))
-            .id();
+
+      
 
         commands.spawn((
             DespawnOnExit(crate::Screen::Playing),
@@ -192,7 +309,7 @@ fn spawn_city(
             },
             Mesh3d(villager_mesh.clone()),
             MeshMaterial3d(villager_mat.clone()),
-            Transform::from_xyz(x + 3.0, 0.9, z),
+            Transform::from_xyz(x + 3.0, terrain_height(x + 3.0, z) + 0.9, z),
         ));
     }
 }
