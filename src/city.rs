@@ -28,16 +28,28 @@ impl Plugin for CityPlugin {
             .init_resource::<OpenOrders>()
             .init_resource::<ActiveOrder>()
             .init_resource::<PlayerStats>()
+            .init_resource::<OrderFeedbackMessage>()
+             .add_systems(Startup, setup_order_feedback_banner)
             .insert_resource(OrderTimer(Timer::from_seconds(5.0, TimerMode::Repeating)))
             .insert_resource(SimpleRng(12345))
             .add_systems(
                 OnEnter(crate::Screen::Playing),
                 (spawn_debug_scene, spawn_city, spawn_wind_zones),
             )
-            .add_systems(
+                        .add_systems(
                 Update,
-
+                (
+                    create_orders,
+                    collect_orders,
+                    accept_order,
+                    check_delivery,
+                    animate_grass,
+                    handle_failed_order,
+                    update_order_feedback_banner,
+                )
+                    .chain(),
             );
+
     }
 }
 
@@ -162,8 +174,20 @@ fn spawn_debug_scene(
     // 2. Low-Poly-Gras als ein gemeinsames Mesh spawnen
     let (grass_mesh, grass_field) = build_low_poly_grass_mesh(&grass_positions);
     commands.spawn((
-
+    
+        Name::new("LowPolyGrass"),
+        grass_field,
+        Mesh3d(meshes.add(grass_mesh)),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgb(0.36, 0.78, 0.45),
+            perceptual_roughness: 0.9,
+            cull_mode: None,
+            ..default()
+        })),
+        Transform::IDENTITY,
     ));
+
+   
 }
 
 /// Baut aus allen Graspositionen ein einzelnes, performantes Low-Poly-Mesh.
@@ -279,26 +303,59 @@ fn spawn_city(
             }
         };
         positions.push(position);
-        let Vec2 { x, y: z } = position;
+      
+              let Vec2 { x, y: z } = position;
 
+        let house_height = 6.15;
+        let house_half_size = Vec3::new(2.42, house_height / 1.5, 3.075);
+        let ground_y = terrain_height(x, z);
 
         commands.spawn((
             WorldAssetRoot(house_scene.clone()),
             HouseCollider {
                 half_size: house_half_size,
             },
-            Transform::from_xyz(x, terrain_height(x, z), z),
+            Transform::from_xyz(x, ground_y, z),
         ));
 
-        let house_height = 4.5; // Höhe GLB-Hauses (ggf. später anpassen, falls das Modell höher/niedriger ist)
-
-
+        let spot_height = 4.5; // Höhe für den LandingSpot auf dem GLB-Haus
+        let _spot = commands
+            .spawn((
                 Name::new(format!("LandingSpot_{i}")),
                 LandingSpot { id: i as u32 },
                 Mesh3d(spot_mesh.clone()),
                 MeshMaterial3d(spot_mat.clone()),
+                Transform::from_xyz(x, ground_y + spot_height + LandingSpot::HALF_HEIGHT, z),
+            ))
+            .id();
 
-      
+
+       
+
+                let house_height = 4.5; // Höhe GLB-Hauses (ggf. später anpassen, falls das Modell höher/niedriger ist)
+
+        let spot = commands
+            .spawn((
+                Name::new(format!("LandingSpot_{i}")),
+                LandingSpot { id: i as u32 },
+                Mesh3d(spot_mesh.clone()),
+                MeshMaterial3d(spot_mat.clone()),
+                Transform::from_xyz(x, ground_y + house_height + LandingSpot::HALF_HEIGHT, z),
+            ))
+            .id();
+
+        commands.spawn((
+            DespawnOnExit(crate::Screen::Playing),
+            Name::new(name),
+            Villager {
+                name: name.to_string(),
+                home: spot,
+            },
+            Mesh3d(villager_mesh.clone()),
+            MeshMaterial3d(villager_mat.clone()),
+            Transform::from_xyz(x + 3.0, terrain_height(x + 3.0, z) + 0.9, z),
+        ));
+
 
         commands.spawn((
             DespawnOnExit(crate::Screen::Playing),
@@ -361,6 +418,7 @@ pub(crate) fn accept_order(
     keys: Res<ButtonInput<KeyCode>>,
     mut open: ResMut<OpenOrders>,
     mut active: ResMut<ActiveOrder>,
+    mut feedback: ResMut<OrderFeedbackMessage>,
     player: Query<&Transform, With<Player>>,
     spots: Query<(&Name, &Transform), With<LandingSpot>>,
     mut writer: MessageWriter<OrderAccepted>,
@@ -385,15 +443,18 @@ pub(crate) fn accept_order(
 
     active.time_left = order.time_limit;
     active.failed = false;
+    active.confirm_cancel = false;
     active.order = Some(order.clone());
+    feedback.clear();
 
     writer.write(OrderAccepted(order));
 }
 
-/// Prüft, ob der Spieler den Auftrag rechtzeitig abliefert.
+/// Prüft, ob der Spieler den Auftrag rechtzeitig und unbeschädigt abliefert.
 pub(crate) fn check_delivery(
     time: Res<Time>,
     mut active: ResMut<ActiveOrder>,
+    mut feedback: ResMut<OrderFeedbackMessage>,
     player: Query<(&LandedOn, Option<&Cargo>), With<Player>>,
     mut completed: MessageWriter<DeliveryCompleted>,
     mut failed: MessageWriter<DeliveryFailed>,
@@ -407,27 +468,43 @@ pub(crate) fn check_delivery(
         return;
     };
 
-    // Verbleibende Zeit herunterzählen.
-    active.time_left -= time.delta_secs();
-
-    // Zeitlimit überschritten?
-    if active.time_left <= 0.0 {
-        active.time_left = 0.0;
-        active.failed = true;
-        failed.write(DeliveryFailed);
-        info!("Auftrag gescheitert! Drücke R zum Wiederholen oder X zum Abbrechen.");
-        return;
-    }
-
     let Ok((landing, cargo)) = player.single() else {
         return;
     };
+
+    // Verbleibende Zeit herunterzählen.
+    active.time_left -= time.delta_secs();
+
+    // Prüfung: Zeit abgelaufen ODER Fracht bei 0 %?
+    let time_expired = active.time_left <= 0.0;
+    let cargo_destroyed = cargo.is_some_and(|c| c.condition() <= 0.0);
+
+    if time_expired || cargo_destroyed {
+        active.time_left = 0.0;
+        active.failed = true;
+        active.confirm_cancel = false;
+        failed.write(DeliveryFailed);
+
+        let reason = if cargo_destroyed {
+            "Fracht zerstört (0%)!"
+        } else {
+            "Zeit abgelaufen!"
+        };
+
+        feedback.set_persistent(format!(
+            "{reason} Drücke [R] zum Wiederholen oder [X] zum Abbrechen."
+        ));
+        info!("{reason} Drücke R zum Wiederholen oder X zum Abbrechen.");
+        return;
+    }
 
     if landing.0 == Some(destination) {
         let condition = cargo.map_or(1.0, Cargo::condition);
         let reward = (DELIVERY_REWARD as f32 * condition).round() as u32;
         active.order = None;
         active.time_left = 0.0;
+        active.confirm_cancel = false;
+        feedback.set_timed(format!("Lieferung erfolgreich! +{reward} Münzen"));
 
         completed.write(DeliveryCompleted { reward });
 
@@ -451,6 +528,7 @@ pub struct ActiveOrder {
     pub order: Option<Order>,
     pub time_left: f32,
     pub failed: bool,
+    pub confirm_cancel: bool,
 }
 
 /// Speichert die Statistiken des Spielers.
@@ -469,3 +547,149 @@ pub struct DeliveryCompleted {
 /// Wird gesendet, wenn eine Lieferung fehlschlägt.
 #[derive(Message)]
 pub struct DeliveryFailed;
+
+/// Speichert eine Rückmeldung für den Spieler auf dem Bildschirm (optional mit 5s-Timer).
+#[derive(Resource, Default)]
+pub struct OrderFeedbackMessage {
+    pub text: Option<String>,
+    pub timer: Option<Timer>,
+}
+
+impl OrderFeedbackMessage {
+    pub fn set_persistent(&mut self, msg: impl Into<String>) {
+        self.text = Some(msg.into());
+        self.timer = None;
+    }
+
+    pub fn set_timed(&mut self, msg: impl Into<String>) {
+        self.text = Some(msg.into());
+        self.timer = Some(Timer::from_seconds(5.0, TimerMode::Once));
+    }
+
+    pub fn clear(&mut self) {
+        self.text = None;
+        self.timer = None;
+    }
+}
+
+#[derive(Component)]
+pub(crate) struct OrderFeedbackBanner;
+
+/// Steuert [R] Wiederholen und [X] Abbrechen (inkl. Sicherheitsabfrage [X]/[C] während des Flugs).
+pub(crate) fn handle_failed_order(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut active: ResMut<ActiveOrder>,
+    mut feedback: ResMut<OrderFeedbackMessage>,
+    player: Query<&Transform, With<Player>>,
+    spots: Query<&Transform, With<LandingSpot>>,
+    mut accepted_writer: MessageWriter<OrderAccepted>,
+    mut failed_writer: MessageWriter<DeliveryFailed>,
+) {
+    if active.order.is_none() {
+        active.failed = false;
+        active.confirm_cancel = false;
+        return;
+    }
+
+    // 1. FALL: Auftrag ist bereits gescheitert (Zeit 0 oder Fracht 0 %)
+    if active.failed {
+        // [R] Auftrag nochmal versuchen
+        if keys.just_pressed(KeyCode::KeyR) {
+            let mut new_time_limit = 60.0;
+            let mut restarted_order = None;
+
+            if let Some(order) = (&mut *active).order.as_mut() {
+                if let (Ok(player_tf), Ok(spot_tf)) = (player.single(), spots.get(order.to)) {
+                    let distance = player_tf.translation.xz().distance(spot_tf.translation.xz());
+                    let travel_time = (distance / HORIZONTAL_SPEED + DELIVERY_APPROACH_TIME).ceil();
+                    order.time_limit = order.time_limit.max(travel_time);
+                }
+                new_time_limit = order.time_limit;
+                restarted_order = Some(order.clone());
+            }
+
+            active.time_left = new_time_limit;
+            active.failed = false;
+            feedback.set_timed("Auftrag neu gestartet! Viel Erfolg!");
+            info!("Auftrag wird wiederholt ({:.0} s)!", new_time_limit);
+
+            if let Some(order) = restarted_order {
+                accepted_writer.write(OrderAccepted(order));
+            }
+        }
+        // [X] Gescheiterten Auftrag komplett abbrechen
+        else if keys.just_pressed(KeyCode::KeyX) {
+            active.order = None;
+            active.time_left = 0.0;
+            active.failed = false;
+            failed_writer.write(DeliveryFailed); // <-- Sendet Signal zum Entfernen des Pakets
+            feedback.set_timed("Auftrag abgebrochen. Drücke [E] für einen neuen Auftrag.");
+            info!("Auftrag abgebrochen.");
+        }
+        return;
+    }
+
+    // 2. FALL: Auftrag läuft noch -> Vorzeitiges Abbrechen mit Bestätigung ([X] -> [X] oder [C])
+    if active.confirm_cancel {
+        if keys.just_pressed(KeyCode::KeyX) {
+            active.order = None;
+            active.time_left = 0.0;
+            active.confirm_cancel = false;
+            failed_writer.write(DeliveryFailed); // <-- Entfernt das Paket auch bei vorzeitigem Abbruch
+            feedback.set_timed("Auftrag vorzeitig beendet. Drücke [E] für einen neuen Auftrag.");
+            info!("Auftrag vorzeitig abgebrochen.");
+        } else if keys.just_pressed(KeyCode::KeyC) {
+            active.confirm_cancel = false;
+            feedback.clear();
+            info!("Abbruch abgebrochen – Auftrag läuft weiter.");
+        }
+    } else if keys.just_pressed(KeyCode::KeyX) {
+        active.confirm_cancel = true;
+        feedback.set_persistent(
+            "Sind Sie sicher, ob Sie vorzeitig beenden wollen? [X] Bestätigen / [C] Abbrechen",
+        );
+    }
+}
+
+/// Aktualisiert den Hinweistext auf dem Bildschirm und blendet zeitgesteuerte Texte nach 5s aus.
+pub(crate) fn update_order_feedback_banner(
+    time: Res<Time>,
+    mut feedback: ResMut<OrderFeedbackMessage>,
+    mut query: Query<&mut Text, With<OrderFeedbackBanner>>,
+) {
+    if let Some(timer) = &mut feedback.timer {
+        timer.tick(time.delta());
+        if timer.just_finished() {
+            feedback.clear();
+        }
+    }
+
+    if !feedback.is_changed() {
+        return;
+    }
+
+    for mut text in &mut query {
+        text.0 = feedback.text.clone().unwrap_or_default();
+    }
+}
+
+/// UI-Banner beim Start spawnen
+fn setup_order_feedback_banner(mut commands: Commands) {
+    commands.spawn((
+        OrderFeedbackBanner,
+        Text::new(""),
+        TextFont {
+            font_size: FontSize::Px(24.0),
+            ..default()
+        },
+        TextColor(Color::srgb(1.0, 0.3, 0.3)),
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(40.0),
+            left: Val::Px(40.0),
+            ..default()
+        },
+    ));
+}
+
+
