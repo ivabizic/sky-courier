@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    city::{DeliveryCompleted, DeliveryFailed},
+    city::{DeliveryCompleted, DeliveryFailed, DeliveryCancelled},
     player::Player,
     shared::OrderAccepted,
 };
@@ -75,12 +75,14 @@ pub(super) fn unload_cargo(
     mut commands: Commands,
     mut completed: MessageReader<DeliveryCompleted>,
     mut failed: MessageReader<DeliveryFailed>,
+    mut cancelled: MessageReader<DeliveryCancelled>,
     player: Single<Entity, With<Player>>,
 ) {
     let mut should_unload = false;
 
-    if !completed.is_empty() {
+    if !completed.is_empty() || !cancelled.is_empty() {
         completed.clear();
+        cancelled.clear();
         should_unload = true;
     }
 

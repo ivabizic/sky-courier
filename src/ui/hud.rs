@@ -20,6 +20,7 @@ struct HudData {
     target: Option<String>,
     time_left: f32,
     time_total: f32,
+    cargo_weight: Option<f32>,
 }
 
 impl Default for HudData {
@@ -28,6 +29,7 @@ impl Default for HudData {
             target: Some("None".to_string()),
             time_left: 0.0,
             time_total: 0.0,
+            cargo_weight: None,
         }
     }
 }
@@ -36,10 +38,40 @@ impl Default for HudData {
 enum HudField {
     Target,
     Time,
+    Cargo,
+    CancelHint,
 }
 
 fn setup_hud(mut commands: Commands) {
-    //oben mittig: auftrag & zeit
+    //oben links: Ziel, Gewicht & Abbruchhinweis
+    commands
+        .spawn(Node {
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::FlexStart,
+            align_items: AlignItems::FlexStart,
+            padding: UiRect::all(px(12)),
+            ..default()
+        })
+        .with_children(|root| {
+            root.spawn((Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: px(4),
+                padding: UiRect::axes(px(14), px(10)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.1, 0.1, 0.12, 0.78)),
+            ))
+            .with_children(|panel| {
+                panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::Cargo, 17.0, Color::WHITE));
+                panel.spawn(hud_text(HudField::CancelHint, 14.0, Color::srgba(1.0, 1.0, 1.0, 0.7)));
+            });
+        });
+
+    //oben mitte: Zeit
     commands
         .spawn((
             super::GameHud,
@@ -54,44 +86,59 @@ fn setup_hud(mut commands: Commands) {
             },
         ))
         .with_children(|root| {
-            root.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                padding: UiRect::all(px(8)),
-                ..default()
-            })
-            .with_children(|panel| {
-                panel.spawn(hud_text(HudField::Target, 20.0, Color::WHITE));
-                panel.spawn(hud_text(HudField::Time, 20.0, Color::WHITE));
-            });
+            root.spawn(hud_text(HudField::Time, 22.0, Color::WHITE));
         });
+            
 }
 
-fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut TextColor)>) {
+fn render_hud(data: Res<HudData>, mut texts: Query<(&HudField, &mut Text, &mut TextColor, &mut Node)>) {
     if !data.is_changed() {
         return;
     }
-    for (field, mut text, mut color) in &mut texts {
+    for (field, mut text, mut color, mut node) in &mut texts {
         text.0 = match field {
             HudField::Target => match &data.target {
-                Some(name) => format!("Ziel: {name}"),
-                None => "Kein Auftrag".to_string(),
-            },
+            Some(name) => format!("Ziel: {name}"),
+            None => "Kein Auftrag".to_string(),
+        },
             HudField::Time => {
+            if data.target.is_some() {
+                node.display = Display::Flex;
+                let secs = data.time_left.max(0.0);
+                color.0 = if data.time_left < data.time_total * 0.2 {
+                    Color::srgb(1.0, 0.2, 0.2)
+                } else {
+                    Color::WHITE
+                };
+                if secs < 10.0 {
+                    format!("Zeit: {secs:.1} s")
+                } else {
+                    format!("Zeit: {secs:.0} s")
+                }
+            } else {
+                node.display = Display::None;
+                color.0 = Color::WHITE;
+                String::new()
+            }
+            }
+            HudField::Cargo => match data.cargo_weight {
+                Some(w) => {
+                    color.0 = Color::WHITE;
+                    format!("Fracht: {w:.1} kg")
+                }
+                None => {
+                    color.0 = Color::WHITE;
+                    String::new()
+                }
+            }
+            HudField::CancelHint => {
                 if data.target.is_some() {
-                    format!("Zeit: {:.0} s", data.time_left)
+                    "[X] Auftrag abbrechen".to_string()
                 } else {
                     String::new()
                 }
             }
         };
-        if matches!(field, HudField::Time) {
-            color.0 = if data.time_left < data.time_total * 0.2 {
-                Color::srgb(1.0, 0.2, 0.2)
-            } else {
-                Color::WHITE
-            }
-        }
     }
 }
 
@@ -104,10 +151,12 @@ fn sync_hud(active: Res<ActiveOrder>, villagers: Query<&Villager>, mut data: Res
                 .iter()
                 .find(|v| v.home == order.to)
                 .map(|v| v.name.clone());
+            data.cargo_weight = Some(order.weight);
         }
         None => {
             data.time_total = 0.0;
             data.target = None;
+            data.cargo_weight = None;
         }
     }
 }
