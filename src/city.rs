@@ -21,6 +21,7 @@ impl Plugin for CityPlugin {
             .add_message::<OrderAccepted>()
             .add_message::<DeliveryCompleted>()
             .add_message::<DeliveryFailed>()
+            .add_message::<DeliveryCancelled>()
             .add_systems(OnExit(crate::Screen::Playing), reset_orders)
             .init_resource::<OpenOrders>()
             .init_resource::<ActiveOrder>()
@@ -33,7 +34,13 @@ impl Plugin for CityPlugin {
             )
             .add_systems(
                 Update,
-                (create_orders, collect_orders, accept_order, check_delivery)
+                (
+                    create_orders,
+                    collect_orders,
+                    accept_order,
+                    cancel_order,
+                    check_delivery,
+                )
                     .chain()
                     .in_set(crate::Gameplay),
             );
@@ -272,6 +279,24 @@ pub(crate) fn accept_order(
 
     writer.write(OrderAccepted(order));
 }
+/// Bricht den aktiven Auftrag ab, wenn X gedrückt wird.
+pub(crate) fn cancel_order(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut active: ResMut<ActiveOrder>,
+    mut writer: MessageWriter<DeliveryCancelled>,
+) {
+    // Nur wenn X gedrückt wurde UND ein Auftrag aktiv ist
+    if active.order.is_none() || !keys.just_pressed(KeyCode::KeyX) {
+        return;
+    }
+
+    active.order = None;
+    active.time_left = 0.0;
+    active.failed = false;
+
+    writer.write(DeliveryCancelled);
+    info!("Auftrag abgebrochen.");
+}
 
 /// Prüft, ob der Spieler den Auftrag rechtzeitig abliefert.
 pub(crate) fn check_delivery(
@@ -352,3 +377,6 @@ pub struct DeliveryCompleted {
 /// Wird gesendet, wenn eine Lieferung fehlschlägt.
 #[derive(Message)]
 pub struct DeliveryFailed;
+/// Wird gesendet, wenn der Spieler einen Auftrag mit X abbricht.
+#[derive(Message)]
+pub struct DeliveryCancelled;
