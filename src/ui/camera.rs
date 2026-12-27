@@ -13,7 +13,7 @@ const MOUSE_SENSITIVITY: f32 = 0.002;
 const FOLLOW_DECAY_RATE: f32 = 8.0;
 const ORBIT_DECAY_RATE: f32 = 18.0;
 const INITIAL_ORBIT_ANGLES: Vec2 = Vec2::new(0.0, 0.45);
-const ORBIT_AXES: Vec2 = Vec2::new(1.0, 0.0);
+const ORBIT_AXES: Vec2 = Vec2::new(1.0, 1.0);
 const PITCH_LIMIT: f32 = 1.2;
 
 pub struct CameraPlugin;
