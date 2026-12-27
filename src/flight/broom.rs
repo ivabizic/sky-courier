@@ -35,23 +35,34 @@ pub struct BroomPlugin;
 
 impl Plugin for BroomPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, attach_broom.after(spawn_player))
-            .add_systems(Update, load_cargo.after(accept_order).before(fly_broom))
-            .add_systems(
-                Update,
-                (unload_cargo, update_cargo_visibility)
-                    .chain()
-                    .after(check_delivery),
-            )
-            .add_systems(
-                Update,
-                (apply_wind, fly_broom)
-                    .chain()
-                    .after(toggle_debug_camera)
-                    .before(check_delivery)
-                    .before(follow_player_camera)
-                    .run_if(|camera: Res<DebugCameraState>| !camera.enabled),
-            );
+        app.add_systems(
+            OnEnter(crate::Screen::Playing),
+            attach_broom.after(spawn_player),
+        )
+        .add_systems(
+            Update,
+            load_cargo
+                .in_set(crate::Gameplay)
+                .after(accept_order)
+                .before(fly_broom),
+        )
+        .add_systems(
+            Update,
+            (unload_cargo, update_cargo_visibility)
+                .chain()
+                .in_set(crate::Gameplay)
+                .after(check_delivery),
+        )
+        .add_systems(
+            Update,
+            (apply_wind, fly_broom)
+                .chain()
+                .in_set(crate::Gameplay)
+                .after(toggle_debug_camera)
+                .before(check_delivery)
+                .before(follow_player_camera)
+                .run_if(|camera: Res<DebugCameraState>| !camera.enabled),
+        );
     }
 }
 
@@ -94,16 +105,16 @@ fn fly_broom(
     let forward = Vec3::new(camera_forward.x, 0.0, camera_forward.z).normalize_or_zero();
     let right = forward.cross(Vec3::Y);
     let mut direction = Vec3::ZERO;
-    if keys.pressed(KeyCode::KeyW) {
+    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
         direction += forward;
     }
-    if keys.pressed(KeyCode::KeyS) {
+    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) {
         direction -= forward;
     }
-    if keys.pressed(KeyCode::KeyA) {
+    if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
         direction -= right;
     }
-    if keys.pressed(KeyCode::KeyD) {
+    if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
         direction += right;
     }
 

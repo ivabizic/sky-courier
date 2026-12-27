@@ -10,16 +10,19 @@ pub(crate) struct CoinHudPlugin;
 
 impl Plugin for CoinHudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_coin_hud)
+        app.add_systems(OnEnter(crate::Screen::Playing), spawn_coin_hud)
             .add_systems(
                 Update,
                 update_coin_balance
+                    .in_set(crate::Gameplay)
                     .after(check_delivery)
                     .run_if(resource_changed::<PlayerStats>),
             )
             .add_systems(
                 PostUpdate,
-                update_cargo_condition.before(UiSystems::Content),
+                update_cargo_condition
+                    .in_set(crate::Gameplay)
+                    .before(UiSystems::Content),
             );
     }
 }
@@ -32,6 +35,8 @@ struct CargoConditionText;
 
 fn spawn_coin_hud(mut commands: Commands, stats: Res<PlayerStats>) {
     commands.spawn((
+        super::GameHud,
+        DespawnOnExit(crate::Screen::Playing),
         Node {
             position_type: PositionType::Absolute,
             top: px(16),

@@ -75,6 +75,7 @@ pub(crate) fn spawn_wind_zones(
 
         commands
             .spawn((
+                DespawnOnExit(crate::Screen::Playing),
                 Name::new(name),
                 WindZone {
                     radius,

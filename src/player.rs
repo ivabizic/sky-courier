@@ -6,7 +6,7 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_player);
+        app.add_systems(OnEnter(crate::Screen::Playing), spawn_player);
     }
 }
 
@@ -23,6 +23,7 @@ pub(crate) fn spawn_player(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.spawn((
+        DespawnOnExit(crate::Screen::Playing),
         Name::new("Player"),
         Player,
         Mesh3d(meshes.add(Cuboid::from_size(Vec3::splat(PLAYER_HALF_SIZE * 2.0)))),
