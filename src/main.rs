@@ -47,6 +47,7 @@ fn setup_game(app: &mut App) {
         PlayerPlugin,
         BroomPlugin,
         CameraPlugin,
+        BirdsPlugin,
         CityPlugin,
         DeliveryTrailPlugin,
         CoinHudPlugin,
