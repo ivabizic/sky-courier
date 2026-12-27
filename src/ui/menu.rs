@@ -107,7 +107,7 @@ fn unpause(
     for mut visibility in &mut hud {
         *visibility = Visibility::Inherited;
     }
-    if debug.enabled && *screen.get() == Screen::Playing {
+    if *screen.get() == Screen::Playing {
         lock_cursor(&mut cursor);
     }
 }
