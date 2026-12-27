@@ -567,6 +567,9 @@ pub struct DeliveryCompleted {
 #[derive(Message)]
 pub struct DeliveryFailed;
 
+#[derive(Message)]
+pub struct DeliveryCancelled;
+
 /// Speichert eine Rückmeldung für den Spieler auf dem Bildschirm (optional mit 5s-Timer).
 #[derive(Resource, Default)]
 pub struct OrderFeedbackMessage {
