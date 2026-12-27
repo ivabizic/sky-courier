@@ -1,11 +1,13 @@
 use bevy::prelude::*;
 
+mod birds;
 mod city;
 mod flight;
 mod player;
 mod shared;
 mod ui;
 
+use birds::BirdsPlugin;
 use city::CityPlugin;
 use flight::{broom::BroomPlugin, delivery_trail::DeliveryTrailPlugin};
 use player::PlayerPlugin;
@@ -141,3 +143,4 @@ mod tests {
         assert_eq!(world.resource::<city::PlayerStats>().money, 0);
     }
 }
+
