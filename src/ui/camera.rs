@@ -13,7 +13,7 @@ const MOUSE_SENSITIVITY: f32 = 0.002;
 const FOLLOW_DECAY_RATE: f32 = 8.0;
 const ORBIT_DECAY_RATE: f32 = 18.0;
 const INITIAL_ORBIT_ANGLES: Vec2 = Vec2::new(0.0, 0.45);
-const ORBIT_AXES: Vec2 = Vec2::new(1.0, 0.0);
+const ORBIT_AXES: Vec2 = Vec2::new(-1.0, 1.0);
 const PITCH_LIMIT: f32 = 1.2;
 
 pub struct CameraPlugin;
@@ -64,13 +64,15 @@ impl Default for DebugCameraState {
 #[derive(Component)]
 pub struct FollowCamera;
 
-fn setup_camera(mut commands: Commands) {
+fn setup_camera(mut commands: Commands,
+                mut cursor_options: Single<&mut CursorOptions>) {
     commands.spawn((
         DespawnOnExit(crate::Screen::Playing),
         Camera3d::default(),
         Transform::from_xyz(0.0, 5.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
         FollowCamera,
     ));
+    lock_cursor(&mut cursor_options);
 }
 
 // F3 switches camera modes.
@@ -124,19 +126,8 @@ pub(crate) fn follow_player_camera(
         state.follow_distance = (state.follow_distance - scroll_y * 0.5).clamp(3.0, 30.0);
     }
 
-    // right-click to move camera
-    if mouse.buttons.just_pressed(MouseButton::Right) {
-        lock_cursor(&mut cursor_options);
-    }
-    if mouse.buttons.just_released(MouseButton::Right) {
-        unlock_cursor(&mut cursor_options);
-    }
-
-    if mouse.buttons.pressed(MouseButton::Right) {
-        //nur horizontale bewegung
-        state.orbit_goal += mouse.motion.delta * ORBIT_AXES * MOUSE_SENSITIVITY;
-        state.orbit_goal.y = state.orbit_goal.y.clamp(-PITCH_LIMIT, PITCH_LIMIT);
-    }
+    state.orbit_goal += mouse.motion.delta * ORBIT_AXES * MOUSE_SENSITIVITY;
+    state.orbit_goal.y = state.orbit_goal.y.clamp(-PITCH_LIMIT, PITCH_LIMIT);
 
     let Ok(player) = player_q.single() else {
         return;

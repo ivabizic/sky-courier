@@ -4,7 +4,7 @@ use bevy::{
     mesh::{PrimitiveTopology, VertexAttributeValues},
     prelude::*,
 };
-
+use bevy::shader::ShaderRef::Path;
 use crate::{
     flight::{broom::HORIZONTAL_SPEED, cargo::Cargo, wind::spawn_wind_zones},
     player::{LandedOn, Player},
@@ -567,6 +567,9 @@ pub struct DeliveryCompleted {
 #[derive(Message)]
 pub struct DeliveryFailed;
 
+#[derive(Message)]
+pub struct DeliveryCancelled;
+
 /// Speichert eine Rückmeldung für den Spieler auf dem Bildschirm (optional mit 5s-Timer).
 #[derive(Resource, Default)]
 pub struct OrderFeedbackMessage {
@@ -693,11 +696,15 @@ pub(crate) fn update_order_feedback_banner(
 }
 
 /// UI-Banner beim Start spawnen
-fn setup_order_feedback_banner(mut commands: Commands) {
+fn setup_order_feedback_banner(
+    asset_server: Res<AssetServer>,
+    mut commands: Commands
+) {
     commands.spawn((
         OrderFeedbackBanner,
         Text::new(""),
         TextFont {
+            font: asset_server.load("fonts/FiraMono-Medium.ttf").into(),
             font_size: FontSize::Px(24.0),
             ..default()
         },
